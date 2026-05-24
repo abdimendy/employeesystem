@@ -1,0 +1,57 @@
+================================================================================
+  EMPLOYEE MANAGEMENT SYSTEM - NETBEANS HAL MAR (ONE STEP)
+================================================================================
+
+HABKA 1 — UGU FUDUD (ma baahnid copy/paste)
+-------------------------------------------
+1. NetBeans fur
+2. File -> Open Project
+3. Dooro folder-kan:
+   C:\Users\Ahmed Kafi\Desktop\New folder\EmployeeManagementSystem
+4. Run (▶) — Tomcat dooro
+5. Browser: http://localhost:8080/EmployeeManagementSystem/
+   Login: admin / admin123
+
+
+HABKA 2 — HAL FILE + HAL SCRIPT (code dhan hal mar)
+---------------------------------------------------
+1. Fur file-kan (waxaa ku jira DHAMMAAN code-ka):
+   NETBEANS_FULL_BUNDLE.txt
+
+2. Right-click extract-to-netbeans.ps1 -> Run with PowerShell
+   (ama PowerShell fur oo qor:)
+   cd "C:\Users\Ahmed Kafi\Desktop\New folder\EmployeeManagementSystem"
+   .\extract-to-netbeans.ps1
+
+3. Files-ka waxay u baxaan:
+   Documents\NetBeansProjects\EmployeeManagementSystem\
+     web\          (JSP, CSS, JS)
+     src\java\     (Java servlets, DAO)
+     lib\          (MySQL jar)
+     database\     (SQL)
+
+4. NetBeans:
+   - File -> New Project -> Java with Ant -> Java Web Application
+   - Magac: EmployeeManagementSystem
+   - Ku copy content-ka web\ -> Web Pages
+   - Ku copy src\java\ -> Source Packages
+   - Properties -> Libraries -> Add JAR -> lib\mysql-connector-j-8.3.0.jar
+   - WEB-INF\classes\db.properties (password MySQL geli)
+
+5. XAMPP: Apache + MySQL ON
+6. phpMyAdmin: import database\employee_db.sql
+7. Run ▶
+
+
+DATABASE
+--------
+- Import: database\employee_db.sql (cusub)
+- Haddii hore u jirtay: database\upgrade_departments.sql
+
+
+db.properties (WEB-INF\classes\)
+---------------------------------
+db.username=root
+db.password=        <-- password-kaaga geli haddii jiro
+
+================================================================================

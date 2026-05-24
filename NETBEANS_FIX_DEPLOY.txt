@@ -1,0 +1,49 @@
+================================================================================
+  GLASSFISH LOG ERRORS - XAL
+================================================================================
+
+1) "SSL certificate has expired" (Severe)
+   -> DIGNIIN kaliya. GlassFish wuu shaqeeyaa localhost-ka.
+   -> Ma joojinayo app-ka.
+
+2) "EmployeeManagementSystem already loaded ... Employee_Management_System"
+   -> Laba deploy isku mar (NetBeans + Maven script).
+   -> XAL: Hal deploy keliya.
+
+3) "mysql-connector-j-8.0.33.jar ... invalid zip file"
+   -> JAR khalad/empty.
+   -> XAL: GLASSFISH_FIX.bat ama mvn clean package
+
+4) "Communications link failure" (MySQL)
+   -> MySQL ma socdo ama database ma jirto.
+   -> XAL: XAMPP MySQL START + import employee_db.sql
+
+================================================================================
+  NETBEANS RUN (tallaabooyin)
+================================================================================
+
+A. XAMPP: MySQL START
+B. phpMyAdmin: import database\employee_db.sql
+C. db.properties: db.password= (password-kaaga)
+
+D. NetBeans:
+   - Services -> GlassFish -> Start
+   - XAMPP Tomcat STOP (port 8080)
+   - Right-click project -> Clean and Build
+   - Run (F6)   <-- deploy keliya NetBeans
+
+E. Haddii log-ku weli duplicate deploy muujiyo:
+   - Double-click: GLASSFISH_FIX.bat
+   - Kadib NetBeans Run mar kale
+
+================================================================================
+  MUHIIM
+================================================================================
+  Ha isku dayin:
+    - NetBeans Run  +  FIX_DEPLOY.bat  +  mvn package (deploy on)
+  Mid keliya isticmaal.
+
+  Browser:
+    http://localhost:8080/EmployeeManagementSystem/
+
+================================================================================

@@ -1,0 +1,35 @@
+================================================================================
+  BUILD SUCCESS = Deploy wuu shaqeeyay!
+================================================================================
+
+Log-kaaga:
+  BUILD SUCCESS
+  Building war: ...\target\EmployeeManagementSystem.war
+
+"deploy, null, false" = NetBeans message khaldan (path-ka "New folder" leh space).
+  App-ka WELI waa la deploy gareeyay!
+
+BROWSER FUR:
+  http://localhost:8080/EmployeeManagementSystem/
+
+  Ama double-click: OPEN_BROWSER.bat
+
+LOGIN:
+  admin / admin123
+
+NETBEANS BROWSER AUTO:
+  Tools -> Options -> General -> Web Browser -> Default
+  Right-click project -> Properties -> Run
+    [x] Display Browser on Run
+    URL: /EmployeeManagementSystem/
+
+HADDII ERROR:
+  1. Services -> GlassFish -> Start
+  2. XAMPP Tomcat STOP (port 8080)
+  3. Clean and Build -> Run
+
+TALO (optional):
+  U guur project path aan lahayn space, tusaale:
+  C:\Projects\EmployeeManagementSystem
+
+================================================================================

@@ -1,0 +1,20 @@
+# Deploy backend on Render: https://render.com
+# Dashboard -> New -> Blueprint -> connect this repo
+services:
+  - type: web
+    name: ems-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /EmployeeManagementSystem/index.jsp
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: FRONTEND_SUCCESS_URL
+        sync: false

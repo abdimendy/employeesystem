@@ -1,0 +1,38 @@
+NETBEANS - BROWSER AUTOMATIC FUR (Run marka la riixo)
+====================================================
+
+TALLAABO 1 — NetBeans Options
+-----------------------------
+Tools -> Options -> General
+  "Web Browser" -> dooro: Default system browser (ama Chrome/Firefox)
+  OK
+
+TALLAABO 2 — Project Run Properties
+------------------------------------
+Right-click project -> Properties -> Run
+
+  [x] Display Browser on Run          <-- TICK this!
+  
+  Relative URL / Client URL:
+      /EmployeeManagementSystem/
+
+  Server: GlassFish Server 4.1.1
+
+  OK
+
+TALLAABO 3 — Run
+----------------
+  F6  ama  green Play button
+
+  Browser wuxuu furan doonaa:
+  http://localhost:8080/EmployeeManagementSystem/
+
+MUHIIM:
+  - XAMPP Tomcat STOP (port 8080) markaad GlassFish isticmaasho
+  - GlassFish Start: Services -> Servers -> GlassFish -> Start
+
+HADDII BROWSER AAN FURMIN:
+  Gacanta fur: http://localhost:8080/EmployeeManagementSystem/
+
+PROJECT PATH (Ant - recommended):
+  C:\Users\Ahmed Kafi\Documents\NetBeansProjects\EmployeeManagementSystem

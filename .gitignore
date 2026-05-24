@@ -1,0 +1,26 @@
+# Build
+target/
+vercel-dist/
+WEB-INF-lib-temp/
+*.war
+*.class
+
+# IDE
+.idea/
+*.iml
+nbproject/private/
+build/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs / temp
+*.log
+*.tmp
+~$*
+
+# Optional local overrides (use env on Render)
+# src/main/resources/db.properties

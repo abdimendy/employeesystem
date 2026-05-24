@@ -1,0 +1,40 @@
+================================================================================
+  XAL: deploy, null, false  (path "New folder" + NetBeans deploy)
+================================================================================
+
+SABAB:
+  NetBeans in-place deploy ma shaqeeyo marka path uu leeyahay SPACE.
+
+XAL 1 - UGU FUDUD (WAA KAN):
+----------------------------
+1. NetBeans XIR (Close All Projects)
+2. File -> Open Project
+3. Dooro:
+   C:\Projects\EmployeeManagementSystem
+   (MA AHAN "New folder" path)
+4. Open Project
+5. Services -> GlassFish -> Start
+6. XAMPP: MySQL ON, Tomcat OFF
+7. Right-click project -> Clean and Build
+8. Run (F6)
+
+XAL 2 - Haddii C:\Projects ma jiro:
+-----------------------------------
+1. Right-click setup-netbeans-path.bat
+2. Run as administrator
+3. Kadib samee XAL 1
+
+XAL 3 - Deploy script (path-ka hadda):
+--------------------------------------
+1. Double-click GLASSFISH_FIX.bat
+2. Browser fur: http://localhost:8080/EmployeeManagementSystem/
+   (NetBeans Run ha isticmaalin isla waqtigaas)
+
+BUILD SUCCESS = code sax.
+"deploy, null, false" = NetBeans deploy API kaliya.
+
+Browser settings:
+  Properties -> Run -> [x] Display Browser on Run
+  URL: /EmployeeManagementSystem/
+
+================================================================================

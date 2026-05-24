@@ -1,0 +1,5287 @@
+# EMPLOYEE MANAGEMENT SYSTEM - FULL CODE BUNDLE
+# NetBeans: Save this file, then run extract-to-netbeans.ps1
+
+===== FILE: src/main/java/com/employee/dao/AdminDAO.java =====
+package com.employee.dao;
+
+import com.employee.database.DBConnection;
+import com.employee.model.Admin;
+import com.employee.util.PasswordUtil;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+
+public class AdminDAO {
+
+    public Admin findByUsername(String username) {
+        String sql = "SELECT * FROM admin WHERE username = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return mapRow(rs);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    public Admin authenticate(String username, String password) {
+        Admin admin = findByUsername(username);
+        if (admin == null) return null;
+        if (PasswordUtil.verifyPassword(password, admin.getPassword())) {
+            if (!PasswordUtil.isHashed(admin.getPassword())) {
+                updatePasswordHash(username, PasswordUtil.hashPassword(password));
+            }
+            return admin;
+        }
+        return null;
+    }
+
+    public boolean changePassword(String username, String oldPassword, String newPassword) {
+        Admin admin = findByUsername(username);
+        if (admin == null || !PasswordUtil.verifyPassword(oldPassword, admin.getPassword())) {
+            return false;
+        }
+        return updatePasswordHash(username, PasswordUtil.hashPassword(newPassword));
+    }
+
+    private boolean updatePasswordHash(String username, String hashed) {
+        String sql = "UPDATE admin SET password = ? WHERE username = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, hashed);
+            ps.setString(2, username);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private Admin mapRow(ResultSet rs) throws Exception {
+        Admin admin = new Admin();
+        admin.setId(rs.getInt("id"));
+        admin.setUsername(rs.getString("username"));
+        admin.setPassword(rs.getString("password"));
+        admin.setFullname(rs.getString("fullname"));
+        return admin;
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/dao/DepartmentDAO.java =====
+package com.employee.dao;
+
+import com.employee.database.DBConnection;
+import com.employee.model.Department;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class DepartmentDAO {
+
+    private Department mapRow(ResultSet rs) throws SQLException {
+        Department d = new Department();
+        d.setId(rs.getInt("id"));
+        d.setName(rs.getString("name"));
+        d.setDescription(rs.getString("description"));
+        try {
+            d.setCreatedAt(rs.getTimestamp("created_at"));
+        } catch (SQLException ignored) {
+        }
+        try {
+            d.setEmployeeCount(rs.getInt("employee_count"));
+        } catch (SQLException ignored) {
+        }
+        return d;
+    }
+
+    public List<Department> getAllDepartments() {
+        String sql = "SELECT d.*, "
+                + "(SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id) AS employee_count "
+                + "FROM departments d ORDER BY d.name ASC";
+        List<Department> list = new ArrayList<>();
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                list.add(mapRow(rs));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    public Department getDepartmentById(int id) {
+        String sql = "SELECT * FROM departments WHERE id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRow(rs);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    public boolean addDepartment(Department department) {
+        String sql = "INSERT INTO departments (name, description) VALUES (?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, department.getName());
+            ps.setString(2, department.getDescription());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public boolean updateDepartment(Department department) {
+        String sql = "UPDATE departments SET name = ?, description = ? WHERE id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, department.getName());
+            ps.setString(2, department.getDescription());
+            ps.setInt(3, department.getId());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public int countEmployeesInDepartment(int departmentId) {
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM employees WHERE department_id = ?")) {
+            ps.setInt(1, departmentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
+    public boolean deleteDepartment(int id) {
+        if (countEmployeesInDepartment(id) > 0) {
+            return false;
+        }
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM departments WHERE id = ?")) {
+            ps.setInt(1, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public Map<String, Integer> countEmployeesByDepartment() {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        String sql = "SELECT d.name, COUNT(e.id) AS cnt "
+                + "FROM departments d LEFT JOIN employees e ON e.department_id = d.id "
+                + "GROUP BY d.id, d.name ORDER BY d.name";
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                map.put(rs.getString("name"), rs.getInt("cnt"));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return map;
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/dao/EmployeeDAO.java =====
+package com.employee.dao;
+
+import com.employee.database.DBConnection;
+import com.employee.model.Employee;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Employee DAO — always reads with SELECT * (works with any schema).
+ */
+public class EmployeeDAO {
+
+    private static Boolean hasGenderColumn;
+    private static Boolean hasDepartmentColumn;
+
+    private boolean hasGenderColumn() {
+        if (hasGenderColumn != null) {
+            return hasGenderColumn;
+        }
+        try (Connection conn = DBConnection.getConnection()) {
+            DatabaseMetaData meta = conn.getMetaData();
+            try (ResultSet rs = meta.getColumns(null, null, "employees", "gender")) {
+                hasGenderColumn = rs.next();
+            }
+        } catch (SQLException e) {
+            hasGenderColumn = false;
+        }
+        return hasGenderColumn;
+    }
+
+    private boolean hasDepartmentColumn() {
+        if (hasDepartmentColumn != null) {
+            return hasDepartmentColumn;
+        }
+        try (Connection conn = DBConnection.getConnection()) {
+            DatabaseMetaData meta = conn.getMetaData();
+            try (ResultSet rs = meta.getColumns(null, null, "employees", "department_id")) {
+                hasDepartmentColumn = rs.next();
+            }
+        } catch (SQLException e) {
+            hasDepartmentColumn = false;
+        }
+        return hasDepartmentColumn;
+    }
+
+    private String employeeSelectSql() {
+        if (hasDepartmentColumn()) {
+            return "SELECT e.*, d.name AS department_name FROM employees e "
+                    + "LEFT JOIN departments d ON e.department_id = d.id";
+        }
+        return "SELECT * FROM employees";
+    }
+
+    private Employee mapRow(ResultSet rs) throws SQLException {
+        Employee employee = new Employee();
+        employee.setId(rs.getInt("id"));
+        employee.setFullname(rs.getString("fullname"));
+        employee.setEmail(rs.getString("email"));
+        employee.setPhone(rs.getString("phone"));
+        try {
+            employee.setGender(rs.getString("gender"));
+        } catch (SQLException e) {
+            employee.setGender("Male");
+        }
+        try {
+            int deptId = rs.getInt("department_id");
+            if (!rs.wasNull()) {
+                employee.setDepartmentId(deptId);
+            }
+        } catch (SQLException ignored) {
+        }
+        try {
+            employee.setDepartmentName(rs.getString("department_name"));
+        } catch (SQLException ignored) {
+        }
+        employee.setPosition(rs.getString("position"));
+        employee.setSalary(rs.getBigDecimal("salary"));
+        employee.setAddress(rs.getString("address"));
+        employee.setDateJoined(rs.getDate("date_joined"));
+        try {
+            employee.setCreatedAt(rs.getTimestamp("created_at"));
+            employee.setUpdatedAt(rs.getTimestamp("updated_at"));
+        } catch (SQLException ignored) {
+        }
+        return employee;
+    }
+
+    public boolean addEmployee(Employee employee) {
+        if (hasGenderColumn() && hasDepartmentColumn()) {
+            String sql = "INSERT INTO employees (fullname, email, phone, gender, department_id, position, salary, address, date_joined) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            try (Connection conn = DBConnection.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWithGenderAndDepartment(ps, employee);
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        if (hasGenderColumn()) {
+            String sql = "INSERT INTO employees (fullname, email, phone, gender, position, salary, address, date_joined) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            try (Connection conn = DBConnection.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWithGender(ps, employee);
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        String sql = "INSERT INTO employees (fullname, email, phone, position, salary, address, date_joined) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            bindBasic(ps, employee);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public List<Employee> getEmployeesPage(int page, int pageSize) {
+        return queryList(employeeSelectSql() + " ORDER BY e.id DESC LIMIT ? OFFSET ?",
+                pageSize, (page - 1) * pageSize);
+    }
+
+    public List<Employee> getAllEmployees() {
+        String order = hasDepartmentColumn() ? " ORDER BY e.id DESC" : " ORDER BY id DESC";
+        return queryList(employeeSelectSql() + order, -1, -1);
+    }
+
+    public Employee getEmployeeById(int id) {
+        String sql = hasDepartmentColumn()
+                ? employeeSelectSql() + " WHERE e.id = ?"
+                : "SELECT * FROM employees WHERE id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRow(rs);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    public List<Employee> searchEmployees(String keyword) {
+        String pattern = "%" + keyword.trim() + "%";
+        String sql;
+        int n;
+        if (hasDepartmentColumn()) {
+            sql = employeeSelectSql() + " WHERE CAST(e.id AS CHAR) LIKE ? OR e.fullname LIKE ? "
+                    + "OR e.email LIKE ? OR e.phone LIKE ? OR e.position LIKE ? OR e.gender LIKE ? "
+                    + "OR d.name LIKE ? ORDER BY e.id DESC";
+            n = 7;
+        } else if (hasGenderColumn()) {
+            sql = "SELECT * FROM employees WHERE CAST(id AS CHAR) LIKE ? OR fullname LIKE ? "
+                    + "OR email LIKE ? OR phone LIKE ? OR position LIKE ? OR gender LIKE ? ORDER BY id DESC";
+            n = 6;
+        } else {
+            sql = "SELECT * FROM employees WHERE CAST(id AS CHAR) LIKE ? OR fullname LIKE ? "
+                    + "OR email LIKE ? OR phone LIKE ? OR position LIKE ? ORDER BY id DESC";
+            n = 5;
+        }
+        List<Employee> list = new ArrayList<>();
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 1; i <= n; i++) {
+                ps.setString(i, pattern);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+
+    public boolean updateEmployee(Employee employee) {
+        if (hasGenderColumn() && hasDepartmentColumn()) {
+            String sql = "UPDATE employees SET fullname=?, email=?, phone=?, gender=?, department_id=?, position=?, "
+                    + "salary=?, address=?, date_joined=? WHERE id=?";
+            try (Connection conn = DBConnection.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWithGenderAndDepartment(ps, employee);
+                ps.setInt(10, employee.getId());
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        if (hasGenderColumn()) {
+            String sql = "UPDATE employees SET fullname=?, email=?, phone=?, gender=?, position=?, "
+                    + "salary=?, address=?, date_joined=? WHERE id=?";
+            try (Connection conn = DBConnection.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                bindWithGender(ps, employee);
+                ps.setInt(9, employee.getId());
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+        String sql = "UPDATE employees SET fullname=?, email=?, phone=?, position=?, "
+                + "salary=?, address=?, date_joined=? WHERE id=?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            bindBasic(ps, employee);
+            ps.setInt(8, employee.getId());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public boolean deleteEmployee(int id) {
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM employees WHERE id = ?")) {
+            ps.setInt(1, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    public int countEmployees() {
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM employees")) {
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
+    public BigDecimal totalSalary() {
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COALESCE(SUM(salary), 0) FROM employees")) {
+            if (rs.next()) {
+                return rs.getBigDecimal(1);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return BigDecimal.ZERO;
+    }
+
+    public Map<String, Integer> countByGender() {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        if (!hasGenderColumn()) {
+            int total = countEmployees();
+            if (total > 0) {
+                map.put("Male", total);
+            }
+            return map;
+        }
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT gender, COUNT(*) AS cnt FROM employees GROUP BY gender")) {
+            while (rs.next()) {
+                String g = rs.getString("gender");
+                if ("Male".equalsIgnoreCase(g) || "Female".equalsIgnoreCase(g)) {
+                    map.put(g, rs.getInt("cnt"));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return map;
+    }
+
+    public Map<String, Integer> countByPosition() {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        try (Connection conn = DBConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT position, COUNT(*) AS cnt FROM employees GROUP BY position")) {
+            while (rs.next()) {
+                map.put(rs.getString("position"), rs.getInt("cnt"));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return map;
+    }
+
+    private void bindBasic(PreparedStatement ps, Employee e) throws SQLException {
+        ps.setString(1, e.getFullname());
+        ps.setString(2, e.getEmail());
+        ps.setString(3, e.getPhone());
+        ps.setString(4, e.getPosition());
+        ps.setBigDecimal(5, e.getSalary());
+        ps.setString(6, e.getAddress());
+        ps.setDate(7, e.getDateJoined());
+    }
+
+    private void bindWithGender(PreparedStatement ps, Employee e) throws SQLException {
+        ps.setString(1, e.getFullname());
+        ps.setString(2, e.getEmail());
+        ps.setString(3, e.getPhone());
+        String g = e.getGender();
+        if (!"Female".equalsIgnoreCase(g)) {
+            g = "Male";
+        }
+        ps.setString(4, g);
+        ps.setString(5, e.getPosition());
+        ps.setBigDecimal(6, e.getSalary());
+        ps.setString(7, e.getAddress());
+        ps.setDate(8, e.getDateJoined());
+    }
+
+    private void bindWithGenderAndDepartment(PreparedStatement ps, Employee e) throws SQLException {
+        ps.setString(1, e.getFullname());
+        ps.setString(2, e.getEmail());
+        ps.setString(3, e.getPhone());
+        String g = e.getGender();
+        if (!"Female".equalsIgnoreCase(g)) {
+            g = "Male";
+        }
+        ps.setString(4, g);
+        if (e.getDepartmentId() != null && e.getDepartmentId() > 0) {
+            ps.setInt(5, e.getDepartmentId());
+        } else {
+            ps.setNull(5, java.sql.Types.INTEGER);
+        }
+        ps.setString(6, e.getPosition());
+        ps.setBigDecimal(7, e.getSalary());
+        ps.setString(8, e.getAddress());
+        ps.setDate(9, e.getDateJoined());
+    }
+
+    private List<Employee> queryList(String sql, int limit, int offset) {
+        List<Employee> list = new ArrayList<>();
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (limit > 0) {
+                ps.setInt(1, limit);
+                ps.setInt(2, offset);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return list;
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/database/DBConnection.java =====
+package com.employee.database;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.Properties;
+
+/**
+ * JDBC connection helper. Reads settings from db.properties on the classpath.
+ */
+public final class DBConnection {
+
+    private static final Properties PROPS = new Properties();
+
+    static {
+        try (InputStream in = DBConnection.class.getClassLoader()
+                .getResourceAsStream("db.properties")) {
+            if (in != null) {
+                PROPS.load(in);
+            } else {
+                PROPS.setProperty("db.url", "jdbc:mysql://localhost:3306/employee_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC");
+                PROPS.setProperty("db.username", "root");
+                PROPS.setProperty("db.password", "");
+                PROPS.setProperty("db.driver", "com.mysql.cj.jdbc.Driver");
+            }
+            Class.forName(PROPS.getProperty("db.driver", "com.mysql.cj.jdbc.Driver"));
+        } catch (IOException | ClassNotFoundException e) {
+            throw new ExceptionInInitializerError("Failed to load database configuration: " + e.getMessage());
+        }
+    }
+
+    private DBConnection() {
+    }
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(
+                PROPS.getProperty("db.url"),
+                PROPS.getProperty("db.username"),
+                PROPS.getProperty("db.password")
+        );
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/filter/AuthFilter.java =====
+package com.employee.filter;
+
+import javax.servlet.Filter;
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.ServletRequest;
+import javax.servlet.ServletResponse;
+import javax.servlet.annotation.WebFilter;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+
+/**
+ * Protects authenticated pages from unauthenticated access.
+ */
+@WebFilter(urlPatterns = {
+        "/addEmployee.jsp", "/employeeList.jsp", "/editEmployee.jsp", "/dashboard.jsp",
+        "/changePassword.jsp", "/departmentList.jsp",
+        "/EmployeeServlet", "/DepartmentServlet"
+})
+public class AuthFilter implements Filter {
+
+    @Override
+    public void init(javax.servlet.FilterConfig filterConfig) {
+        // no initialization required
+    }
+
+    @Override
+    public void destroy() {
+        // no cleanup required
+    }
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+
+        HttpServletRequest req = (HttpServletRequest) request;
+        HttpServletResponse res = (HttpServletResponse) response;
+        HttpSession session = req.getSession(false);
+
+        if (session == null || session.getAttribute("adminUser") == null) {
+            res.sendRedirect(req.getContextPath() + "/index.jsp");
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/model/Admin.java =====
+package com.employee.model;
+
+/**
+ * Admin entity for system login.
+ */
+public class Admin {
+
+    private int id;
+    private String username;
+    private String password;
+    private String fullname;
+
+    public Admin() {
+    }
+
+    public Admin(int id, String username, String password, String fullname) {
+        this.id = id;
+        this.username = username;
+        this.password = password;
+        this.fullname = fullname;
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public void setId(int id) {
+        this.id = id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
+    public String getFullname() {
+        return fullname;
+    }
+
+    public void setFullname(String fullname) {
+        this.fullname = fullname;
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/model/Department.java =====
+package com.employee.model;
+
+import java.sql.Timestamp;
+
+public class Department {
+
+    private int id;
+    private String name;
+    private String description;
+    private Timestamp createdAt;
+    private int employeeCount;
+
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public Timestamp getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
+    public int getEmployeeCount() { return employeeCount; }
+    public void setEmployeeCount(int employeeCount) { this.employeeCount = employeeCount; }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/model/Employee.java =====
+package com.employee.model;
+
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.sql.Timestamp;
+
+public class Employee {
+
+    private int id;
+    private String fullname;
+    private String email;
+    private String phone;
+    private String gender;
+    private Integer departmentId;
+    private String departmentName;
+    private String position;
+    private BigDecimal salary;
+    private String address;
+    private Date dateJoined;
+    private Timestamp createdAt;
+    private Timestamp updatedAt;
+
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
+    public String getFullname() { return fullname; }
+    public void setFullname(String fullname) { this.fullname = fullname; }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public String getGender() { return gender; }
+    public void setGender(String gender) { this.gender = gender; }
+    public Integer getDepartmentId() { return departmentId; }
+    public void setDepartmentId(Integer departmentId) { this.departmentId = departmentId; }
+    public String getDepartmentName() { return departmentName; }
+    public void setDepartmentName(String departmentName) { this.departmentName = departmentName; }
+    public String getPosition() { return position; }
+    public void setPosition(String position) { this.position = position; }
+    public BigDecimal getSalary() { return salary; }
+    public void setSalary(BigDecimal salary) { this.salary = salary; }
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
+    public Date getDateJoined() { return dateJoined; }
+    public void setDateJoined(Date dateJoined) { this.dateJoined = dateJoined; }
+    public Timestamp getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
+    public Timestamp getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Timestamp updatedAt) { this.updatedAt = updatedAt; }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/servlet/ChangePasswordServlet.java =====
+package com.employee.servlet;
+
+import com.employee.dao.AdminDAO;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+
+@WebServlet("/ChangePasswordServlet")
+public class ChangePasswordServlet extends HttpServlet {
+
+    private final AdminDAO adminDAO = new AdminDAO();
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("adminUser") == null) {
+            response.sendRedirect("index.jsp");
+            return;
+        }
+
+        String username = (String) session.getAttribute("adminUser");
+        String oldPass = request.getParameter("old_password");
+        String newPass = request.getParameter("new_password");
+        String confirm = request.getParameter("confirm_password");
+
+        if (newPass == null || newPass.length() < 6) {
+            session.setAttribute("flashType", "error");
+            session.setAttribute("flashMessage", "New password must be at least 6 characters.");
+            response.sendRedirect("changePassword.jsp");
+            return;
+        }
+
+        if (!newPass.equals(confirm)) {
+            session.setAttribute("flashType", "error");
+            session.setAttribute("flashMessage", "New passwords do not match.");
+            response.sendRedirect("changePassword.jsp");
+            return;
+        }
+
+        boolean ok = adminDAO.changePassword(username, oldPass, newPass);
+        if (ok) {
+            session.setAttribute("flashType", "success");
+            session.setAttribute("flashMessage", "Password updated successfully!");
+        } else {
+            session.setAttribute("flashType", "error");
+            session.setAttribute("flashMessage", "Current password is incorrect.");
+        }
+        response.sendRedirect("changePassword.jsp");
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/servlet/DepartmentServlet.java =====
+package com.employee.servlet;
+
+import com.employee.dao.DepartmentDAO;
+import com.employee.model.Department;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+
+@WebServlet("/DepartmentServlet")
+public class DepartmentServlet extends HttpServlet {
+
+    private final DepartmentDAO departmentDAO = new DepartmentDAO();
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        if (!isLoggedIn(request)) {
+            response.sendRedirect(request.getContextPath() + "/index.jsp");
+            return;
+        }
+
+        String action = request.getParameter("action");
+        if (action == null) {
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+
+        switch (action) {
+            case "add":
+                handleAdd(request, response);
+                break;
+            case "update":
+                handleUpdate(request, response);
+                break;
+            case "delete":
+                handleDelete(request, response);
+                break;
+            default:
+                response.sendRedirect("departmentList.jsp");
+        }
+    }
+
+    private void handleAdd(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Department dept = buildFromRequest(request, 0);
+        if (dept.getName().isEmpty()) {
+            setFlash(request, "error", "Department name is required.");
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+        boolean success = departmentDAO.addDepartment(dept);
+        setFlash(request, success ? "success" : "error",
+                success ? "Department added successfully!" : "Failed to add department. Name may already exist.");
+        response.sendRedirect("departmentList.jsp");
+    }
+
+    private void handleUpdate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = parseInt(request.getParameter("id"), 0);
+        if (id <= 0) {
+            setFlash(request, "error", "Invalid department.");
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+        Department dept = buildFromRequest(request, id);
+        if (dept.getName().isEmpty()) {
+            setFlash(request, "error", "Department name is required.");
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+        boolean success = departmentDAO.updateDepartment(dept);
+        setFlash(request, success ? "success" : "error",
+                success ? "Department updated successfully!" : "Failed to update department.");
+        response.sendRedirect("departmentList.jsp");
+    }
+
+    private void handleDelete(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = parseInt(request.getParameter("id"), 0);
+        if (id <= 0) {
+            setFlash(request, "error", "Invalid department.");
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+        if (departmentDAO.countEmployeesInDepartment(id) > 0) {
+            setFlash(request, "error", "Cannot delete: employees are assigned to this department.");
+            response.sendRedirect("departmentList.jsp");
+            return;
+        }
+        boolean success = departmentDAO.deleteDepartment(id);
+        setFlash(request, success ? "success" : "error",
+                success ? "Department deleted successfully!" : "Failed to delete department.");
+        response.sendRedirect("departmentList.jsp");
+    }
+
+    private Department buildFromRequest(HttpServletRequest request, int id) {
+        Department dept = new Department();
+        dept.setId(id);
+        String name = request.getParameter("name");
+        String desc = request.getParameter("description");
+        dept.setName(name == null ? "" : name.trim());
+        dept.setDescription(desc == null ? "" : desc.trim());
+        return dept;
+    }
+
+    private int parseInt(String value, int defaultValue) {
+        try {
+            return Integer.parseInt(value);
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+
+    private boolean isLoggedIn(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute("adminUser") != null;
+    }
+
+    private void setFlash(HttpServletRequest request, String type, String message) {
+        HttpSession session = request.getSession();
+        session.setAttribute("flashType", type);
+        session.setAttribute("flashMessage", message);
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/servlet/EmployeeServlet.java =====
+package com.employee.servlet;
+
+import com.employee.dao.EmployeeDAO;
+import com.employee.model.Employee;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.sql.Date;
+
+@WebServlet("/EmployeeServlet")
+public class EmployeeServlet extends HttpServlet {
+
+    private final EmployeeDAO employeeDAO = new EmployeeDAO();
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        if (!isLoggedIn(request)) {
+            response.sendRedirect(request.getContextPath() + "/index.jsp");
+            return;
+        }
+
+        String action = request.getParameter("action");
+        if (action == null) {
+            response.sendRedirect("employeeList.jsp");
+            return;
+        }
+
+        switch (action) {
+            case "add":
+                handleAdd(request, response);
+                break;
+            case "update":
+                handleUpdate(request, response);
+                break;
+            case "delete":
+                handleDelete(request, response);
+                break;
+            default:
+                response.sendRedirect("employeeList.jsp");
+        }
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        if (!isLoggedIn(request)) {
+            response.sendRedirect(request.getContextPath() + "/index.jsp");
+            return;
+        }
+
+        String action = request.getParameter("action");
+        if ("delete".equals(action)) {
+            handleDelete(request, response);
+            return;
+        }
+        if ("search".equals(action)) {
+            handleSearch(request, response);
+            return;
+        }
+        response.sendRedirect("employeeList.jsp");
+    }
+
+    private void handleAdd(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Employee employee = buildEmployeeFromRequest(request, 0);
+        boolean success = employeeDAO.addEmployee(employee);
+        setFlash(request, success ? "success" : "error",
+                success ? "Employee added successfully!" : "Failed to add employee. Email may already exist.");
+        response.sendRedirect("employeeList.jsp");
+    }
+
+    private void handleUpdate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = parseInt(request.getParameter("id"), 0);
+        if (id <= 0) {
+            setFlash(request, "error", "Invalid employee. Please try again.");
+            response.sendRedirect("employeeList.jsp");
+            return;
+        }
+        Employee employee = buildEmployeeFromRequest(request, id);
+        if (employee.getDateJoined() == null) {
+            setFlash(request, "error", "Date joined is required.");
+            response.sendRedirect("employeeList.jsp");
+            return;
+        }
+        boolean success = employeeDAO.updateEmployee(employee);
+        setFlash(request, success ? "success" : "error",
+                success ? "Employee updated successfully!" : "Failed to update employee.");
+        response.sendRedirect("employeeList.jsp");
+    }
+
+    private void handleDelete(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = parseInt(request.getParameter("id"), 0);
+        boolean success = employeeDAO.deleteEmployee(id);
+        setFlash(request, success ? "success" : "error",
+                success ? "Employee deleted successfully!" : "Failed to delete employee.");
+        response.sendRedirect("employeeList.jsp");
+    }
+
+    private void handleSearch(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String keyword = request.getParameter("keyword");
+        if (keyword == null || keyword.trim().isEmpty()) {
+            response.sendRedirect("employeeList.jsp");
+            return;
+        }
+        request.setAttribute("employees", employeeDAO.searchEmployees(keyword));
+        request.setAttribute("searchKeyword", keyword.trim());
+        request.setAttribute("isSearch", true);
+        request.getRequestDispatcher("employeeList.jsp").forward(request, response);
+    }
+
+    private Employee buildEmployeeFromRequest(HttpServletRequest request, int id) {
+        Employee employee = new Employee();
+        employee.setId(id);
+        employee.setFullname(trim(request.getParameter("fullname")));
+        employee.setEmail(trim(request.getParameter("email")));
+        employee.setPhone(trim(request.getParameter("phone")));
+        String gender = trim(request.getParameter("gender"));
+        employee.setGender("Female".equalsIgnoreCase(gender) ? "Female" : "Male");
+        try {
+            String deptStr = trim(request.getParameter("department_id"));
+            if (!deptStr.isEmpty()) {
+                employee.setDepartmentId(Integer.parseInt(deptStr));
+            }
+        } catch (Exception ignored) {
+        }
+        employee.setPosition(trim(request.getParameter("position")));
+        try {
+            String salaryStr = trim(request.getParameter("salary"));
+            employee.setSalary(salaryStr.isEmpty() ? BigDecimal.ZERO : new BigDecimal(salaryStr));
+        } catch (Exception e) {
+            employee.setSalary(BigDecimal.ZERO);
+        }
+        employee.setAddress(trim(request.getParameter("address")));
+        try {
+            String dateStr = trim(request.getParameter("date_joined"));
+            if (!dateStr.isEmpty()) {
+                employee.setDateJoined(Date.valueOf(dateStr));
+            }
+        } catch (Exception ignored) {
+        }
+        return employee;
+    }
+
+    private String trim(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    private int parseInt(String value, int defaultValue) {
+        try {
+            return Integer.parseInt(value);
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+
+    private boolean isLoggedIn(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute("adminUser") != null;
+    }
+
+    private void setFlash(HttpServletRequest request, String type, String message) {
+        HttpSession session = request.getSession();
+        session.setAttribute("flashType", type);
+        session.setAttribute("flashMessage", message);
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/servlet/LoginServlet.java =====
+package com.employee.servlet;
+
+import com.employee.dao.AdminDAO;
+import com.employee.model.Admin;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+
+/**
+ * Handles admin login and session creation.
+ */
+@WebServlet("/LoginServlet")
+public class LoginServlet extends HttpServlet {
+
+    private final AdminDAO adminDAO = new AdminDAO();
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        String username = request.getParameter("username");
+        String password = request.getParameter("password");
+
+        if (username == null || username.trim().isEmpty()
+                || password == null || password.trim().isEmpty()) {
+            request.setAttribute("error", "Username and password are required.");
+            request.getRequestDispatcher("index.jsp").forward(request, response);
+            return;
+        }
+
+        Admin admin = adminDAO.authenticate(username.trim(), password.trim());
+        if (admin != null) {
+            HttpSession session = request.getSession(true);
+            session.setAttribute("adminUser", admin.getUsername());
+            session.setAttribute("adminName", admin.getFullname());
+            response.sendRedirect(request.getContextPath() + "/employeeList.jsp");
+        } else {
+            request.setAttribute("error", "Invalid username or password.");
+            request.getRequestDispatcher("index.jsp").forward(request, response);
+        }
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        response.sendRedirect("index.jsp");
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/servlet/LogoutServlet.java =====
+package com.employee.servlet;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+
+/**
+ * Invalidates session and redirects to login.
+ */
+@WebServlet("/LogoutServlet")
+public class LogoutServlet extends HttpServlet {
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        response.sendRedirect(request.getContextPath() + "/index.jsp");
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/util/InputUtil.java =====
+package com.employee.util;
+
+/**
+ * Basic input sanitization for XSS prevention in JSP output.
+ */
+public final class InputUtil {
+
+    private InputUtil() {
+    }
+
+    public static String escapeHtml(String input) {
+        if (input == null) return "";
+        return input.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    public static String sanitize(String input) {
+        if (input == null) return "";
+        return input.trim();
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/java/com/employee/util/PasswordUtil.java =====
+package com.employee.util;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+
+/**
+ * Password hashing utility (SHA-256 + salt) — no external JAR required.
+ */
+public final class PasswordUtil {
+
+    private PasswordUtil() {
+    }
+
+    public static String hashPassword(String plain) {
+        if (plain == null) return "";
+        try {
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            byte[] hash = sha256(plain, salt);
+            return "sha256:" + Base64.getEncoder().encodeToString(salt) + ":" + Base64.getEncoder().encodeToString(hash);
+        } catch (Exception e) {
+            return plain;
+        }
+    }
+
+    public static boolean verifyPassword(String plain, String stored) {
+        if (plain == null || stored == null) return false;
+        if (!stored.startsWith("sha256:")) {
+            return plain.equals(stored);
+        }
+        try {
+            String[] parts = stored.split(":");
+            if (parts.length != 3) return false;
+            byte[] salt = Base64.getDecoder().decode(parts[1]);
+            byte[] expected = Base64.getDecoder().decode(parts[2]);
+            byte[] actual = sha256(plain, salt);
+            if (expected.length != actual.length) return false;
+            int diff = 0;
+            for (int i = 0; i < expected.length; i++) {
+                diff |= expected[i] ^ actual[i];
+            }
+            return diff == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean isHashed(String stored) {
+        return stored != null && stored.startsWith("sha256:");
+    }
+
+    private static byte[] sha256(String plain, byte[] salt) throws NoSuchAlgorithmException {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        md.update(salt);
+        return md.digest(plain.getBytes());
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/resources/db.properties =====
+# MySQL JDBC configuration - update password for your machine
+db.driver=com.mysql.cj.jdbc.Driver
+db.url=jdbc:mysql://localhost:3306/employee_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.username=root
+db.password=
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/addEmployee.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    request.setAttribute("pageTitle", "Add Employee");
+    request.setAttribute("breadcrumb", "Register new employee");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Add Employee | EMS Pro</title>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+            <div class="card">
+                <div class="card-header"><h2><i class="fas fa-user-plus"></i> New Employee</h2></div>
+                <div class="card-body">
+                    <form id="addEmployeeForm" action="<%= request.getContextPath() %>/EmployeeServlet" method="post">
+                        <input type="hidden" name="action" value="add">
+                        <jsp:include page="includes/employeeFields.jsp"/>
+                        <div class="btn-group">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Add Employee</button>
+                            <button type="button" class="btn btn-secondary" onclick="resetForm('addEmployeeForm')">Reset</button>
+                            <a href="<%= request.getContextPath() %>/employeeList.jsp" class="btn btn-outline">Back</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+<script src="<%= request.getContextPath() %>/js/validation.js"></script>
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/changePassword.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    request.setAttribute("pageTitle", "Change Password");
+    request.setAttribute("breadcrumb", "Security settings");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Change Password | EMS Pro</title>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+            <div class="card" style="max-width:520px;">
+                <div class="card-header"><h2><i class="fas fa-key"></i> Change Password</h2></div>
+                <div class="card-body">
+                    <form action="<%= request.getContextPath() %>/ChangePasswordServlet" method="post">
+                        <div class="form-group" style="margin-bottom:1rem;">
+                            <label>Current Password</label>
+                            <input type="password" name="old_password" class="form-control" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:1rem;">
+                            <label>New Password (min 6 chars)</label>
+                            <input type="password" name="new_password" class="form-control" minlength="6" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:1.5rem;">
+                            <label>Confirm New Password</label>
+                            <input type="password" name="confirm_password" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-lock"></i> Update Password</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/css/premium.css =====
+/* ============================================================
+   EMS Pro — Premium Amazing UI Layer
+   ============================================================ */
+
+:root {
+    --premium-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 40%, #06b6d4 100%);
+    --premium-glow: 0 0 40px rgba(99, 102, 241, 0.25);
+    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- Animated app background ---------- */
+.main-content {
+    position: relative;
+    background:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(99, 102, 241, 0.12), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(6, 182, 212, 0.1), transparent 45%),
+        radial-gradient(ellipse 50% 30% at 50% 100%, rgba(139, 92, 246, 0.08), transparent 40%),
+        var(--body-bg, #f1f5f9);
+}
+
+.main-content::before {
+    content: '';
+    position: fixed;
+    inset: 280px 0 0 280px;
+    background-image: radial-gradient(rgba(99, 102, 241, 0.04) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.page-content {
+    position: relative;
+    z-index: 1;
+    animation: pageFadeIn 0.5s ease;
+}
+
+@keyframes pageFadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Sidebar premium (dark theme) ---------- */
+[data-theme="dark"] .sidebar {
+    background: linear-gradient(180deg, #020617 0%, #0f172a 35%, #1e1b4b 70%, #0f172a 100%);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: 4px 0 40px rgba(0, 0, 0, 0.35), inset -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .sidebar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(180deg, transparent, rgba(6, 182, 212, 0.5), rgba(99, 102, 241, 0.5), transparent);
+    opacity: 0.6;
+}
+
+.sidebar-brand .brand-icon {
+    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.5);
+    animation: iconPulse 3s ease-in-out infinite;
+}
+
+@keyframes iconPulse {
+    0%, 100% { box-shadow: 0 8px 24px rgba(99, 102, 241, 0.45); }
+    50% { box-shadow: 0 8px 32px rgba(6, 182, 212, 0.55); }
+}
+
+.nav-item {
+    position: relative;
+    overflow: hidden;
+}
+
+.nav-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.35), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.nav-item:hover::before,
+.nav-item.active::before {
+    opacity: 1;
+}
+
+.nav-item.active {
+    background: rgba(255, 255, 255, 0.1);
+    border-left: 3px solid #22d3ee;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    font-weight: 600;
+}
+
+.nav-item i {
+    font-size: 1rem;
+    transition: transform 0.25s ease;
+}
+
+.nav-item:hover i,
+.nav-item.active i {
+    transform: scale(1.15);
+    color: #67e8f9;
+}
+
+/* ---------- Topbar glass ---------- */
+.topbar {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+}
+
+.topbar::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--premium-gradient);
+    opacity: 0.7;
+}
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+}
+
+.topbar h1 {
+    background: var(--premium-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.btn-primary {
+    background: var(--premium-gradient);
+    border: none;
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+    transform: translateX(-100%);
+    transition: transform 0.5s ease;
+}
+
+.btn-primary:hover::after {
+    transform: translateX(100%);
+}
+
+/* ---------- Cards & stats ---------- */
+.card,
+.stat-card,
+.employee-list-card {
+    border-radius: 18px;
+    border: 1px solid rgba(226, 232, 240, 0.8);
+    box-shadow: 0 4px 6px rgba(15, 23, 42, 0.02), 0 12px 40px rgba(15, 23, 42, 0.06);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.35s ease;
+}
+
+.card:hover,
+.stat-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 8px 16px rgba(15, 23, 42, 0.04), 0 24px 56px rgba(99, 102, 241, 0.12);
+}
+
+.stat-card {
+    position: relative;
+    overflow: hidden;
+}
+
+.stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--premium-gradient);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.stat-card:hover::before {
+    opacity: 1;
+}
+
+.stat-icon {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+    transition: transform 0.3s ease;
+}
+
+.stat-card:hover .stat-icon {
+    transform: scale(1.08) rotate(-3deg);
+}
+
+.stat-card h3 {
+    background: linear-gradient(135deg, #0f172a, #475569);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+/* ---------- Employee list premium ---------- */
+.employee-list-card {
+    border: none;
+    box-shadow: 0 8px 32px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(99, 102, 241, 0.06);
+}
+
+.list-header-pro {
+    background: linear-gradient(135deg, #0f0a2e 0%, #3730a3 40%, #6366f1 70%, #06b6d4 100%);
+    position: relative;
+    overflow: hidden;
+}
+
+.list-header-pro::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -20%;
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0%, transparent 70%);
+    border-radius: 50%;
+    animation: floatOrb 8s ease-in-out infinite;
+}
+
+.list-header-pro::after {
+    content: '';
+    position: absolute;
+    bottom: -30%;
+    left: -10%;
+    width: 200px;
+    height: 200px;
+    background: radial-gradient(circle, rgba(6, 182, 212, 0.2) 0%, transparent 70%);
+    border-radius: 50%;
+    animation: floatOrb 6s ease-in-out infinite reverse;
+}
+
+@keyframes floatOrb {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(20px, -15px); }
+}
+
+.list-header-left,
+.record-pill {
+    position: relative;
+    z-index: 1;
+}
+
+.record-pill {
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.list-toolbar {
+    background: linear-gradient(180deg, #ffffff, #f8fafc);
+}
+
+.search-bar .form-control {
+    border-radius: 12px;
+    border: 2px solid #e2e8f0;
+    transition: all 0.3s ease;
+}
+
+.search-bar .form-control:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12), 0 4px 16px rgba(99, 102, 241, 0.08);
+}
+
+.employee-table-pro thead th {
+    background: linear-gradient(180deg, #f8fafc, #f1f5f9);
+    border-bottom: 2px solid #e2e8f0;
+}
+
+.emp-row {
+    animation: rowSlideIn 0.4s ease backwards;
+}
+
+.emp-row:nth-child(1) { animation-delay: 0.03s; }
+.emp-row:nth-child(2) { animation-delay: 0.06s; }
+.emp-row:nth-child(3) { animation-delay: 0.09s; }
+.emp-row:nth-child(4) { animation-delay: 0.12s; }
+.emp-row:nth-child(5) { animation-delay: 0.15s; }
+.emp-row:nth-child(6) { animation-delay: 0.18s; }
+.emp-row:nth-child(7) { animation-delay: 0.21s; }
+.emp-row:nth-child(8) { animation-delay: 0.24s; }
+.emp-row:nth-child(9) { animation-delay: 0.27s; }
+.emp-row:nth-child(10) { animation-delay: 0.30s; }
+
+@keyframes rowSlideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+.emp-row:hover {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.04) 0%, #ffffff 60%);
+    box-shadow: inset 4px 0 0 #6366f1;
+}
+
+.emp-avatar {
+    background: var(--premium-gradient);
+    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.emp-row:hover .emp-avatar {
+    transform: scale(1.08);
+    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.5);
+}
+
+.id-chip {
+    background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.position-tag {
+    box-shadow: 0 2px 8px rgba(67, 56, 202, 0.1);
+}
+
+.salary-pill {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.gender-tag {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* Sticker buttons glow */
+.btn-sticker {
+    border-radius: 12px;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+
+.btn-sticker-edit {
+    background: linear-gradient(145deg, #818cf8, #4f46e5);
+}
+
+.btn-sticker-delete {
+    background: linear-gradient(145deg, #fb7185, #e11d48);
+}
+
+.btn-sticker:hover {
+    transform: translateY(-3px) scale(1.12);
+}
+
+/* ---------- Login amazing (dark mode only) ---------- */
+[data-theme="dark"] .login-page {
+    background: linear-gradient(135deg, #030712 0%, #0f0a2e 25%, #1e1b4b 50%, #312e81 75%, #0f172a 100%);
+}
+
+.login-orbs {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.login-orbs .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: 0.5;
+    animation: orbFloat 12s ease-in-out infinite;
+}
+
+.login-orbs .orb-1 {
+    width: 200px;
+    height: 200px;
+    background: #6366f1;
+    top: -60px;
+    right: -50px;
+}
+
+.login-orbs .orb-2 {
+    width: 180px;
+    height: 180px;
+    background: #06b6d4;
+    bottom: -50px;
+    left: -40px;
+    animation-delay: -4s;
+}
+
+.login-orbs .orb-3 {
+    width: 140px;
+    height: 140px;
+    background: #a855f7;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    animation-delay: -8s;
+    opacity: 0.3;
+}
+
+@keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(30px, -20px) scale(1.05); }
+    66% { transform: translate(-20px, 25px) scale(0.95); }
+}
+
+[data-theme="dark"] .login-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .login-logo h1 {
+    color: #fff;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+[data-theme="dark"] .login-logo p {
+    color: rgba(255, 255, 255, 0.65);
+}
+
+[data-theme="dark"] .login-logo .icon {
+    animation: iconPulse 3s ease-in-out infinite;
+    box-shadow: 0 12px 40px rgba(99, 102, 241, 0.5);
+}
+
+[data-theme="dark"] .login-card .form-control {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #fff;
+}
+
+[data-theme="dark"] .login-card .form-control::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+[data-theme="dark"] .login-card .form-control:focus {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(99, 102, 241, 0.6);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+[data-theme="dark"] .login-card label {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] .login-card .btn-primary {
+    padding: 0.75rem !important;
+    font-size: 0.9rem;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(99, 102, 241, 0.45);
+}
+
+[data-theme="dark"] .login-card p[style] {
+    color: rgba(255, 255, 255, 0.5) !important;
+}
+
+[data-theme="light"] .login-orbs {
+    opacity: 0.35;
+}
+
+/* ---------- Modals premium ---------- */
+.modal-overlay.active {
+    backdrop-filter: blur(8px);
+}
+
+.modal-pro-box {
+    box-shadow: 0 32px 80px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.modal-header-update {
+    background: linear-gradient(135deg, #3730a3, #6366f1, #06b6d4);
+}
+
+/* ---------- Alerts & flash ---------- */
+.alert-flash,
+.alert {
+    border-radius: 14px;
+    backdrop-filter: blur(8px);
+    animation: slideDown 0.4s ease;
+}
+
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.alert-success {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    border: 1px solid #6ee7b7;
+    box-shadow: 0 4px 16px rgba(16, 185, 129, 0.15);
+}
+
+.alert-error {
+    background: linear-gradient(135deg, #fef2f2, #fee2e2);
+    border: 1px solid #fca5a5;
+    box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+}
+
+/* ---------- Forms premium ---------- */
+.form-control {
+    border-radius: 12px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.form-control:focus {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.15), 0 0 0 4px rgba(99, 102, 241, 0.1);
+}
+
+/* ---------- Pagination ---------- */
+.pagination-bar {
+    background: linear-gradient(180deg, #fafbfc, #ffffff);
+}
+
+.pagination-btns .btn {
+    border-radius: 10px;
+    transition: all 0.25s ease;
+}
+
+.pagination-btns .btn-primary {
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+}
+
+/* ---------- Charts card ---------- */
+.chart-body {
+    padding: 1rem;
+}
+
+.charts-grid .card .card-header {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.06), transparent);
+}
+
+.charts-grid .card-header h2 i {
+    color: #6366f1;
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+    padding: 4rem 2rem;
+}
+
+.empty-state i {
+    font-size: 4rem;
+    background: var(--premium-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    opacity: 0.6;
+}
+
+/* ---------- Dark mode premium ---------- */
+[data-theme="light"] .main-content {
+    background:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(99, 102, 241, 0.08), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(6, 182, 212, 0.06), transparent 45%),
+        #f1f5f9;
+}
+
+[data-theme="dark"] .main-content {
+    background:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(99, 102, 241, 0.15), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(6, 182, 212, 0.08), transparent 45%),
+        #0f172a;
+}
+
+[data-theme="dark"] .main-content::before {
+    opacity: 0.25;
+}
+
+[data-theme="dark"] .topbar {
+    background: rgba(30, 41, 59, 0.92);
+    border-bottom: 1px solid #334155;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .employee-list-card {
+    border-color: #334155;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="dark"] .card:hover,
+[data-theme="dark"] .stat-card:hover {
+    box-shadow: 0 8px 32px rgba(99, 102, 241, 0.15);
+}
+
+[data-theme="dark"] .stat-card h3 {
+    background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+[data-theme="dark"] .charts-grid .card .card-header {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.12), transparent);
+    border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .charts-grid .card-header h2 i {
+    color: #818cf8;
+}
+
+[data-theme="dark"] .chart-body {
+    background: #1e293b;
+}
+
+[data-theme="dark"] .list-toolbar {
+    background: linear-gradient(180deg, #1e293b, #0f172a);
+}
+
+[data-theme="dark"] .emp-row:hover {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.08) 0%, #1e293b 60%);
+}
+
+[data-theme="dark"] .emp-name {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .sidebar .btn-theme-toggle {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* ---------- Sidebar light theme ---------- */
+[data-theme="light"] .sidebar {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%);
+    color: #0f172a;
+    border-right: 1px solid #e2e8f0;
+    box-shadow: 4px 0 24px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .sidebar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(180deg, transparent, rgba(99, 102, 241, 0.2), rgba(6, 182, 212, 0.15), transparent);
+    opacity: 0.5;
+}
+
+[data-theme="light"] .sidebar-brand {
+    border-bottom-color: #e2e8f0;
+}
+
+[data-theme="light"] .sidebar-brand h2 {
+    color: #0f172a;
+}
+
+[data-theme="light"] .sidebar-brand span {
+    color: #64748b;
+    opacity: 1;
+}
+
+[data-theme="light"] .sidebar-footer {
+    border-top-color: #e2e8f0;
+}
+
+[data-theme="light"] .nav-item {
+    color: #475569;
+}
+
+[data-theme="light"] .nav-item:hover,
+[data-theme="light"] .nav-item.active {
+    background: rgba(99, 102, 241, 0.1);
+    color: #4f46e5;
+}
+
+[data-theme="light"] .nav-item.active {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.18), transparent);
+    border-left-color: #6366f1;
+    box-shadow: none;
+}
+
+[data-theme="light"] .nav-item::before {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.2), transparent);
+}
+
+[data-theme="light"] .nav-item:hover i,
+[data-theme="light"] .nav-item.active i {
+    color: #6366f1;
+    transform: scale(1.1);
+}
+
+[data-theme="light"] .user-info .name {
+    color: #0f172a;
+}
+
+[data-theme="light"] .user-info .role {
+    color: #64748b;
+    opacity: 1;
+}
+
+[data-theme="light"] .sidebar .btn-theme-toggle {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+}
+
+[data-theme="light"] .sidebar .btn-theme-toggle:hover {
+    background: #e2e8f0;
+}
+
+[data-theme="light"] .sidebar a.btn-outline {
+    color: #475569 !important;
+    border-color: #cbd5e1 !important;
+    background: transparent;
+}
+
+[data-theme="light"] .sidebar a.btn-outline:hover {
+    background: #f1f5f9;
+    color: #0f172a !important;
+}
+
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #6366f1, #06b6d4);
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #818cf8, #22d3ee);
+}
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/css/style.css =====
+/* ============================================================
+   Employee Management System - Professional UI Theme
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --primary: #6366f1;
+    --primary-dark: #4f46e5;
+    --primary-light: #818cf8;
+    --accent: #06b6d4;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --bg: #0f172a;
+    --bg-card: #ffffff;
+    --sidebar: linear-gradient(180deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%);
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --shadow: 0 10px 40px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 25px 50px -12px rgba(15, 23, 42, 0.2);
+    --radius: 14px;
+    --radius-sm: 10px;
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    width: 100%;
+    height: 100%;
+    font-size: 100%;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background: var(--body-bg, #f1f5f9);
+    color: var(--text);
+    width: 100%;
+    min-height: 100%;
+    min-height: 100dvh;
+    line-height: 1.5;
+    font-size: 0.9375rem;
+}
+
+/* ---------- Dark Mode ---------- */
+[data-theme="dark"] {
+    --body-bg: #0f172a;
+    --bg-card: #1e293b;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .form-control {
+    background: #0f172a;
+    border-color: #475569;
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .data-table thead th {
+    background: #0f172a;
+}
+
+[data-theme="dark"] .emp-row:hover {
+    background: #1e293b;
+}
+
+[data-theme="dark"] .employee-table-pro .col-actions {
+    background: #1e293b;
+}
+
+[data-theme="dark"] .topbar,
+[data-theme="dark"] .card,
+[data-theme="dark"] .stat-card {
+    background: var(--bg-card);
+}
+
+[data-theme="dark"] .topbar h1 {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .topbar .breadcrumb {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .card-header h2 {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .stat-card p {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .page-content {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .app-footer {
+    background: #1e293b;
+    border-color: #334155;
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .modal {
+    background: #1e293b;
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .list-toolbar {
+    background: #0f172a;
+}
+
+[data-theme="dark"] .pagination-bar {
+    background: #1e293b;
+    border-color: #334155;
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .btn-secondary {
+    background: #334155;
+    color: #f1f5f9;
+    border-color: #475569;
+}
+
+[data-theme="dark"] .btn-outline {
+    color: #e2e8f0;
+    border-color: #475569;
+}
+
+.btn-theme-toggle {
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 0.6rem 1rem;
+    border-radius: 10px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 600;
+}
+
+.topbar-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.app-footer {
+    padding: 1rem 2rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-card);
+    margin-top: auto;
+}
+
+.footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.footer-inner a { color: var(--primary); text-decoration: none; }
+
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.chart-body { min-height: 280px; display: flex; align-items: center; justify-content: center; }
+
+.pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-card);
+}
+
+.pagination-btns { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+
+.gender-tag {
+    display: inline-block;
+    padding: 0.3rem 0.75rem;
+    border-radius: 50px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.gender-male { background: #dbeafe; color: #1d4ed8; }
+.gender-female { background: #fce7f3; color: #be185d; }
+.gender-other { background: #e0e7ff; color: #4338ca; }
+
+.btn-view-pro {
+    background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+    color: #15803d;
+    border: 2px solid #86efac;
+    text-decoration: none;
+}
+
+.btn-view-pro .btn-pro-icon {
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    color: white;
+}
+
+.profile-card {
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    padding: 2rem;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+}
+
+.profile-header {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 2rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.profile-avatar-lg {
+    width: 80px;
+    height: 80px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #6366f1, #06b6d4);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    font-weight: 800;
+}
+
+.profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.25rem;
+}
+
+.profile-item label {
+    display: block;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+}
+
+.profile-item.full { grid-column: 1 / -1; }
+
+.activity-list { padding: 0.5rem 0; }
+
+.activity-item {
+    display: flex;
+    gap: 1rem;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+}
+
+.activity-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.log-create .activity-icon { background: #dbeafe; color: #2563eb; }
+.log-update .activity-icon { background: #fef3c7; color: #d97706; }
+.log-delete .activity-icon { background: #fee2e2; color: #dc2626; }
+.log-security .activity-icon { background: #ede9fe; color: #7c3aed; }
+
+.activity-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+
+.about-card h2 { margin-bottom: 0.75rem; }
+.about-lead { color: var(--text-muted); margin-bottom: 1.5rem; }
+.about-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; }
+.about-feat { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.about-feat i { color: var(--success); }
+
+@media print {
+    .sidebar, .topbar, .action-panel, .pagination-bar, .list-toolbar, .app-footer { display: none !important; }
+    .main-content { margin-left: 0 !important; }
+}
+
+/* ---------- Login Page ---------- */
+.login-page {
+    width: 100%;
+    min-height: 100%;
+    min-height: 100dvh;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    box-sizing: border-box;
+    background: linear-gradient(135deg, #e0e7ff 0%, #f1f5f9 45%, #f8fafc 100%);
+    position: relative;
+    overflow: hidden;
+}
+
+[data-theme="dark"] .login-page {
+    background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 40%, #312e81 100%);
+}
+
+.login-page > .btn-theme-toggle {
+    position: fixed;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: 20;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8rem;
+    border-radius: 8px;
+}
+
+[data-theme="light"] .login-page > .btn-theme-toggle {
+    background: #fff;
+    color: #0f172a;
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] .login-page > .btn-theme-toggle {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.login-page::before {
+    content: '';
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.3) 0%, transparent 70%);
+    top: -200px;
+    right: -100px;
+    border-radius: 50%;
+}
+
+.login-page::after {
+    content: '';
+    position: absolute;
+    width: 400px;
+    height: 400px;
+    background: radial-gradient(circle, rgba(6, 182, 212, 0.2) 0%, transparent 70%);
+    bottom: -100px;
+    left: -50px;
+    border-radius: 50%;
+}
+
+.login-card {
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(12px);
+    padding: 1.5rem 1.75rem;
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+    width: 100%;
+    max-width: 380px;
+    position: relative;
+    z-index: 1;
+    animation: slideUp 0.6s ease;
+    border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .login-card {
+    background: rgba(30, 41, 59, 0.92);
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .login-card label {
+    color: #e2e8f0;
+}
+
+[data-theme="dark"] .login-card .form-control {
+    background: #0f172a;
+    border-color: #475569;
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .login-card .form-control::placeholder {
+    color: #64748b;
+}
+
+[data-theme="dark"] .login-logo h1 {
+    color: #f1f5f9;
+}
+
+[data-theme="dark"] .login-logo p {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .login-card p[style] {
+    color: #94a3b8 !important;
+}
+
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.login-logo {
+    text-align: center;
+    margin-bottom: 1.25rem;
+}
+
+.login-logo .icon {
+    width: 52px;
+    height: 52px;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    color: white;
+    margin-bottom: 0.65rem;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+}
+
+.login-logo h1 {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.login-logo p {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-top: 0.2rem;
+}
+
+.login-field {
+    margin-bottom: 0.9rem;
+}
+
+.login-field label {
+    font-size: 0.85rem;
+    margin-bottom: 0.35rem;
+    display: block;
+}
+
+.login-card .form-control {
+    padding: 0.55rem 0.75rem;
+    font-size: 0.9rem;
+}
+
+.login-submit {
+    width: 100%;
+    padding: 0.7rem;
+    font-size: 0.9rem;
+    margin-top: 0.25rem;
+}
+
+.login-demo {
+    text-align: center;
+    margin-top: 1rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* ---------- Layout ---------- */
+.app-layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 280px;
+    background: linear-gradient(180deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%);
+    color: white;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    transition: background 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
+}
+
+.sidebar-brand {
+    padding: 1.75rem 1.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sidebar-brand .brand-icon {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--primary-light), var(--accent));
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+.sidebar-brand h2 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.sidebar-brand span {
+    font-size: 0.75rem;
+    opacity: 0.7;
+    font-weight: 400;
+}
+
+.sidebar-nav {
+    flex: 1;
+    padding: 1.5rem 1rem;
+}
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0.9rem 1.25rem;
+    color: rgba(255, 255, 255, 0.75);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.35rem;
+    font-weight: 500;
+    transition: var(--transition);
+}
+
+.nav-item:hover,
+.nav-item.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: white;
+}
+
+.nav-item.active {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.5), transparent);
+    border-left: 3px solid var(--accent);
+}
+
+.nav-item i {
+    width: 22px;
+    text-align: center;
+}
+
+.sidebar-footer {
+    padding: 1.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 1rem;
+}
+
+.user-avatar {
+    width: 42px;
+    height: 42px;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+}
+
+.user-info .name {
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.user-info .role {
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+
+.sidebar a.sidebar-logout {
+    width: 100%;
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+[data-theme="dark"] .sidebar a.sidebar-logout {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+[data-theme="dark"] .sidebar a.sidebar-logout:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.main-content {
+    flex: 1;
+    margin-left: 280px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.topbar {
+    background: var(--bg-card);
+    padding: 1rem 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+}
+
+.topbar h1 {
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.topbar .breadcrumb {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.page-content {
+    padding: 2rem;
+    flex: 1;
+}
+
+/* ---------- Cards & Stats ---------- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: var(--transition);
+    border: 1px solid var(--border);
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+}
+
+.stat-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+}
+
+.stat-icon.purple { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+.stat-icon.cyan { background: linear-gradient(135deg, #06b6d4, #22d3ee); }
+.stat-icon.green { background: linear-gradient(135deg, #10b981, #34d399); }
+.stat-icon.orange { background: linear-gradient(135deg, #f59e0b, #fbbf24); }
+
+.stat-card h3 {
+    font-size: 1.75rem;
+    font-weight: 800;
+}
+
+.stat-card p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.card {
+    background: var(--bg-card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    overflow: hidden;
+}
+
+.card-header {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.card-header h2 {
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.card-body {
+    padding: 1.5rem;
+}
+
+/* ---------- Forms ---------- */
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.25rem;
+}
+
+.form-group {
+    margin-bottom: 0;
+}
+
+.form-group.full-width {
+    grid-column: 1 / -1;
+}
+
+.form-group label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    color: var(--text);
+}
+
+.form-group label .required {
+    color: var(--danger);
+}
+
+.form-control {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.95rem;
+    transition: var(--transition);
+    background: #fafafa;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: white;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+}
+
+.form-control.error {
+    border-color: var(--danger);
+}
+
+.error-text {
+    color: var(--danger);
+    font-size: 0.8rem;
+    margin-top: 0.35rem;
+    display: none;
+}
+
+.error-text.show {
+    display: block;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0.7rem 1.35rem;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+    text-decoration: none;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+    color: white;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+}
+
+.btn-success {
+    background: linear-gradient(135deg, var(--success), #059669);
+    color: white;
+}
+
+.btn-warning {
+    background: linear-gradient(135deg, var(--warning), #d97706);
+    color: white;
+}
+
+.btn-danger {
+    background: linear-gradient(135deg, var(--danger), #dc2626);
+    color: white;
+}
+
+.btn-secondary {
+    background: #e2e8f0;
+    color: var(--text);
+}
+
+.btn-outline {
+    background: transparent;
+    border: 2px solid var(--border);
+    color: var(--text);
+}
+
+.btn-outline:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.btn-sm {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.8rem;
+}
+
+.btn-group {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 1.5rem;
+}
+
+/* ---------- Table ---------- */
+.table-wrapper {
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.data-table thead {
+    background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+}
+
+.data-table th {
+    padding: 1rem 1.25rem;
+    text-align: left;
+    font-weight: 700;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--border);
+}
+
+.data-table td {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+.data-table tbody tr {
+    transition: var(--transition);
+}
+
+.data-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #e0e7ff;
+    color: var(--primary-dark);
+}
+
+.salary-cell {
+    font-weight: 700;
+    color: var(--success);
+}
+
+/* ---------- Professional Employee List ---------- */
+.employee-list-card {
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
+}
+
+.list-header-pro {
+    background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 50%, #4f46e5 100%);
+    color: white;
+    padding: 1.5rem 1.75rem !important;
+    border-bottom: none !important;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.list-header-left h2 {
+    color: white;
+    font-size: 1.35rem;
+    margin-bottom: 0.25rem;
+}
+
+.list-header-left h2 i {
+    opacity: 0.9;
+}
+
+.list-subtitle {
+    font-size: 0.85rem;
+    opacity: 0.85;
+    font-weight: 400;
+}
+
+.record-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(8px);
+    padding: 0.5rem 1rem;
+    border-radius: 50px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.list-toolbar {
+    background: #f8fafc;
+    padding: 1rem 1.75rem !important;
+    border-bottom: 1px solid var(--border) !important;
+}
+
+.employee-table-wrap {
+    padding: 0;
+}
+
+.employee-table-pro {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.employee-table-pro thead th {
+    background: #f1f5f9;
+    padding: 1rem 1.25rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #475569;
+    border-bottom: 2px solid #e2e8f0;
+}
+
+.employee-table-pro tbody td {
+    padding: 1.15rem 1.25rem;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.emp-row {
+    transition: var(--transition);
+}
+
+.emp-row:hover {
+    background: linear-gradient(90deg, #fafbff 0%, #ffffff 70%);
+}
+
+.emp-row:hover .col-actions {
+    background: linear-gradient(135deg, #f0f4ff, #fef2f2);
+}
+
+.id-chip {
+    display: inline-block;
+    font-family: 'Consolas', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #6366f1;
+    background: #eef2ff;
+    padding: 0.35rem 0.65rem;
+    border-radius: 8px;
+}
+
+.emp-cell {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.emp-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #6366f1, #06b6d4);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+}
+
+.emp-name {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #0f172a;
+}
+
+.emp-meta {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+.emp-meta i {
+    margin-right: 4px;
+}
+
+.contact-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: #475569;
+}
+
+.contact-cell span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.contact-cell i {
+    color: #94a3b8;
+    width: 14px;
+}
+
+.position-tag {
+    display: inline-block;
+    background: linear-gradient(135deg, #ede9fe, #e0e7ff);
+    color: #4338ca;
+    padding: 0.4rem 0.85rem;
+    border-radius: 50px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.salary-pill {
+    display: inline-block;
+    background: #ecfdf5;
+    color: #059669;
+    padding: 0.4rem 0.85rem;
+    border-radius: 8px;
+    font-weight: 800;
+    font-size: 0.9rem;
+}
+
+.date-tag {
+    font-size: 0.85rem;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.date-tag i {
+    margin-right: 6px;
+    color: #94a3b8;
+}
+
+/* Actions column */
+.employee-table-pro .col-actions-header {
+    background: linear-gradient(180deg, #1e293b, #334155) !important;
+    color: white !important;
+    text-align: center;
+    min-width: 88px;
+    position: sticky;
+    right: 0;
+    z-index: 3;
+    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
+    border-left: none !important;
+}
+
+.actions-head-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+}
+
+.employee-table-pro .col-actions {
+    background: #fafbfc;
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    min-width: 88px;
+    box-shadow: -8px 0 20px rgba(15, 23, 42, 0.06);
+    border-left: 4px solid transparent;
+    border-image: linear-gradient(180deg, #3b82f6, #ef4444) 1;
+}
+
+.action-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 0;
+}
+
+.action-panel-title {
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #94a3b8;
+    text-align: center;
+}
+
+/* Icon-only sticker buttons (no text) */
+.action-stickers {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.btn-sticker {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.15);
+}
+
+.btn-sticker:hover {
+    transform: translateY(-2px) scale(1.08);
+}
+
+.btn-sticker:active {
+    transform: scale(0.95);
+}
+
+.btn-sticker-edit {
+    background: linear-gradient(145deg, #60a5fa, #2563eb);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.45);
+}
+
+.btn-sticker-edit:hover {
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.5);
+}
+
+.btn-sticker-delete {
+    background: linear-gradient(145deg, #f87171, #dc2626);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(220, 38, 38, 0.4);
+}
+
+.btn-sticker-delete:hover {
+    box-shadow: 0 6px 16px rgba(220, 38, 38, 0.5);
+}
+
+[data-theme="dark"] .btn-sticker-edit {
+    box-shadow: 0 3px 10px rgba(59, 130, 246, 0.35);
+}
+
+[data-theme="dark"] .btn-sticker-delete {
+    box-shadow: 0 3px 10px rgba(239, 68, 68, 0.35);
+}
+
+/* Professional action buttons */
+.btn-pro {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: var(--transition);
+    text-align: left;
+    font-family: inherit;
+}
+
+.btn-pro-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    font-size: 1rem;
+}
+
+.btn-pro-text {
+    flex: 1;
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding-right: 14px;
+    letter-spacing: 0.02em;
+}
+
+.btn-edit-pro {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    color: #1d4ed8;
+    border: 2px solid #93c5fd;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+}
+
+.btn-edit-pro .btn-pro-icon {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    color: white;
+}
+
+.btn-edit-pro:hover {
+    transform: translateX(4px);
+    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.35);
+    border-color: #3b82f6;
+}
+
+.btn-remove-pro {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    color: #b91c1c;
+    border: 2px solid #fca5a5;
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+}
+
+.btn-remove-pro .btn-pro-icon {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: white;
+}
+
+.btn-remove-pro:hover {
+    transform: translateX(4px);
+    box-shadow: 0 6px 20px rgba(239, 68, 68, 0.35);
+    border-color: #ef4444;
+}
+
+/* Legacy btn aliases */
+.btn-update, .btn-delete, .btn-action {
+    /* kept for other pages */
+}
+
+/* Professional modals */
+.modal-pro .modal-pro-box {
+    border-radius: 20px;
+    overflow: hidden;
+    max-width: 680px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-pro .modal-pro-box > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.modal-pro .modal-pro-box .modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+.modal-pro .modal-pro-box .modal-footer-pro {
+    flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.modal-pro .modal-pro-box > .modal-header {
+    flex-shrink: 0;
+}
+
+.modal-header-pro {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.modal-header-update {
+    background: linear-gradient(135deg, #1e40af, #3b82f6);
+    color: white;
+    border-bottom: none;
+}
+
+.modal-header-update h3 {
+    color: white;
+    font-size: 1.2rem;
+}
+
+.modal-header-update p {
+    font-size: 0.85rem;
+    opacity: 0.9;
+    margin-top: 4px;
+    font-weight: 400;
+}
+
+.modal-header-update .modal-close {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+}
+
+.modal-header-update .modal-close:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.modal-footer-pro {
+    background: #f8fafc;
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.btn-modal-submit {
+    width: auto;
+    min-width: 140px;
+    padding-right: 0;
+}
+
+.btn-modal-submit .btn-pro-text {
+    padding: 0.75rem 1.25rem 0.75rem 0;
+}
+
+.modal-delete-box {
+    max-width: 440px;
+    text-align: center;
+}
+
+.modal-delete-body {
+    padding: 2.5rem 2rem !important;
+}
+
+.delete-icon-pro {
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 1.25rem;
+    background: linear-gradient(135deg, #fee2e2, #fecaca);
+    color: #dc2626;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    box-shadow: 0 8px 24px rgba(220, 38, 38, 0.2);
+}
+
+.modal-delete-body h3 {
+    font-size: 1.35rem;
+    margin-bottom: 0.5rem;
+}
+
+.delete-msg {
+    color: #64748b;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+}
+
+.delete-form-pro {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn-lg-pro {
+    min-width: 140px;
+}
+
+.btn-lg-pro.btn-remove-pro {
+    width: auto;
+}
+
+/* ---------- Search Bar ---------- */
+.search-bar {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.search-bar .form-control {
+    min-width: 280px;
+    flex: 1;
+}
+
+/* ---------- Alerts ---------- */
+.alert {
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-sm);
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+    animation: slideUp 0.4s ease;
+}
+
+.alert-success {
+    background: #d1fae5;
+    color: #065f46;
+    border: 1px solid #6ee7b7;
+}
+
+.alert-error {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+}
+
+.alert-info {
+    background: #e0f2fe;
+    color: #075985;
+    border: 1px solid #7dd3fc;
+}
+
+/* ---------- Modal ---------- */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 1rem;
+}
+
+.modal-overlay.active {
+    display: flex;
+    animation: fadeIn 0.25s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.modal {
+    background: white;
+    border-radius: var(--radius);
+    width: 100%;
+    max-width: 640px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    animation: slideUp 0.3s ease;
+}
+
+.modal-pro .modal-pro-box {
+    overflow-y: hidden;
+}
+
+.modal-header {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.modal-header h3 {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.modal-close {
+    background: #f1f5f9;
+    border: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    transition: var(--transition);
+}
+
+.modal-close:hover {
+    background: #e2e8f0;
+    color: var(--text);
+}
+
+.modal-body {
+    padding: 1.5rem;
+}
+
+.modal-footer {
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.delete-modal .modal {
+    max-width: 420px;
+    text-align: center;
+}
+
+.delete-modal .modal-body {
+    padding: 2rem 1.5rem;
+}
+
+.delete-icon {
+    width: 72px;
+    height: 72px;
+    background: #fee2e2;
+    color: var(--danger);
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    margin-bottom: 1rem;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 3rem 2rem;
+    color: var(--text-muted);
+}
+
+.empty-state i {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.4;
+}
+
+.mobile-toggle {
+    display: none;
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: var(--text);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 992px) {
+    .sidebar {
+        transform: translateX(-100%);
+    }
+
+    .sidebar.open {
+        transform: translateX(0);
+    }
+
+    .main-content {
+        margin-left: 0;
+    }
+
+    .mobile-toggle {
+        display: block;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 576px) {
+    .page-content {
+        padding: 1rem;
+    }
+
+    .topbar {
+        padding: 1rem;
+    }
+
+    .search-bar .form-control {
+        min-width: 100%;
+    }
+
+    .data-table th,
+    .data-table td {
+        padding: 0.75rem;
+        font-size: 0.8rem;
+    }
+
+    .list-header-pro {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .action-stickers {
+        gap: 6px;
+    }
+
+    .btn-sticker {
+        width: 30px;
+        height: 30px;
+        font-size: 0.72rem;
+    }
+}
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/dashboard.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.employee.dao.EmployeeDAO" %>
+<%@ page import="com.employee.dao.DepartmentDAO" %>
+<%@ page import="java.math.BigDecimal" %>
+<%@ page import="java.util.Map" %>
+<%
+    EmployeeDAO dao = new EmployeeDAO();
+    DepartmentDAO deptDao = new DepartmentDAO();
+    int totalEmployees = dao.countEmployees();
+    BigDecimal totalSalary = dao.totalSalary();
+    Map<String, Integer> byGender = dao.countByGender();
+    Map<String, Integer> byPosition = dao.countByPosition();
+    Map<String, Integer> byDepartment = deptDao.countEmployeesByDepartment();
+    request.setAttribute("pageTitle", "Dashboard");
+    request.setAttribute("breadcrumb", "Overview & analytics");
+
+    StringBuilder genderLabels = new StringBuilder("[");
+    StringBuilder genderData = new StringBuilder("[");
+    boolean first = true;
+    for (Map.Entry<String, Integer> e : byGender.entrySet()) {
+        if (!first) { genderLabels.append(","); genderData.append(","); }
+        genderLabels.append("\"").append(e.getKey()).append("\"");
+        genderData.append(e.getValue());
+        first = false;
+    }
+    genderLabels.append("]");
+    genderData.append("]");
+
+    StringBuilder posLabels = new StringBuilder("[");
+    StringBuilder posData = new StringBuilder("[");
+    first = true;
+    for (Map.Entry<String, Integer> e : byPosition.entrySet()) {
+        if (!first) { posLabels.append(","); posData.append(","); }
+        posLabels.append("\"").append(e.getKey().replace("\"", "")).append("\"");
+        posData.append(e.getValue());
+        first = false;
+    }
+    posLabels.append("]");
+    posData.append("]");
+
+    StringBuilder deptLabels = new StringBuilder("[");
+    StringBuilder deptData = new StringBuilder("[");
+    first = true;
+    for (Map.Entry<String, Integer> e : byDepartment.entrySet()) {
+        if (!first) { deptLabels.append(","); deptData.append(","); }
+        deptLabels.append("\"").append(e.getKey().replace("\"", "")).append("\"");
+        deptData.append(e.getValue());
+        first = false;
+    }
+    deptLabels.append("]");
+    deptData.append("]");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Dashboard | EMS Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon purple"><i class="fas fa-users"></i></div>
+                    <div><h3><%= totalEmployees %></h3><p>Employees</p></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon green"><i class="fas fa-dollar-sign"></i></div>
+                    <div><h3>$<%= String.format("%,.0f", totalSalary) %></h3><p>Total Salary</p></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon cyan"><i class="fas fa-building"></i></div>
+                    <div><h3><%= byDepartment.size() %></h3><p>Departments</p></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon orange"><i class="fas fa-check-circle"></i></div>
+                    <div><h3>CRUD</h3><p>Full System Ready</p></div>
+                </div>
+            </div>
+            <div class="charts-grid">
+                <div class="card">
+                    <div class="card-header"><h2><i class="fas fa-venus-mars"></i> Gender</h2></div>
+                    <div class="card-body chart-body"><canvas id="genderChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h2><i class="fas fa-briefcase"></i> By Position</h2></div>
+                    <div class="card-body chart-body"><canvas id="posChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h2><i class="fas fa-building"></i> By Department</h2></div>
+                    <div class="card-body chart-body"><canvas id="deptChart"></canvas></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2><i class="fas fa-bolt"></i> Quick Actions</h2></div>
+                <div class="card-body btn-group">
+                    <a href="<%= request.getContextPath() %>/addEmployee.jsp" class="btn btn-primary"><i class="fas fa-plus"></i> Add</a>
+                    <a href="<%= request.getContextPath() %>/departmentList.jsp" class="btn btn-primary"><i class="fas fa-building"></i> Departments</a>
+                    <a href="<%= request.getContextPath() %>/employeeList.jsp" class="btn btn-success"><i class="fas fa-list"></i> List</a>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+<script>
+(function () {
+    function chartOpts(legend) {
+        var t = window.getEmsChartTheme ? window.getEmsChartTheme() : { text: '#64748b', grid: '#e2e8f0', legend: '#334155' };
+        var opts = {
+            plugins: {
+                legend: {
+                    position: legend ? 'bottom' : 'top',
+                    display: !!legend,
+                    labels: { color: t.legend, padding: 14, font: { size: 11 } }
+                }
+            }
+        };
+        if (!legend) {
+            opts.scales = {
+                x: { ticks: { color: t.text }, grid: { color: t.grid } },
+                y: { beginAtZero: true, ticks: { stepSize: 1, color: t.text }, grid: { color: t.grid } }
+            };
+        }
+        return opts;
+    }
+
+    var genderChart = new Chart(document.getElementById('genderChart'), {
+        type: 'doughnut',
+        data: { labels: <%= genderLabels %>, datasets: [{ data: <%= genderData %>, backgroundColor: ['#6366f1','#ec4899','#06b6d4'] }] },
+        options: chartOpts(true)
+    });
+    registerEmsChart(genderChart);
+
+    var posChart = new Chart(document.getElementById('posChart'), {
+        type: 'bar',
+        data: { labels: <%= posLabels %>, datasets: [{ label: 'Employees', data: <%= posData %>, backgroundColor: '#4f46e5', borderRadius: 8 }] },
+        options: chartOpts(false)
+    });
+    registerEmsChart(posChart);
+
+    if (document.getElementById('deptChart')) {
+        var deptChart = new Chart(document.getElementById('deptChart'), {
+            type: 'bar',
+            data: { labels: <%= deptLabels %>, datasets: [{ label: 'Employees', data: <%= deptData %>, backgroundColor: '#06b6d4', borderRadius: 8 }] },
+            options: chartOpts(false)
+        });
+        registerEmsChart(deptChart);
+    }
+})();
+</script>
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof refreshEmsCharts === 'function') refreshEmsCharts();
+});
+</script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/departmentList.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.employee.dao.DepartmentDAO" %>
+<%@ page import="com.employee.model.Department" %>
+<%@ page import="java.util.List" %>
+<%@ page import="com.employee.util.InputUtil" %>
+<%
+    List<Department> departments = new DepartmentDAO().getAllDepartments();
+    request.setAttribute("pageTitle", "Departments");
+    request.setAttribute("breadcrumb", "Manage company departments");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Departments | EMS Pro</title>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+
+            <div class="card">
+                <div class="card-header list-header-pro">
+                    <div class="list-header-left">
+                        <h2><i class="fas fa-building"></i> Departments</h2>
+                        <p class="list-subtitle">Add, update, and remove departments</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="openAddDeptModal()">
+                        <i class="fas fa-plus"></i> Add Department
+                    </button>
+                </div>
+                <div class="card-body" style="padding:0;">
+                    <% if (departments.isEmpty()) { %>
+                    <div class="empty-state">
+                        <i class="fas fa-building"></i>
+                        <h3>No departments yet</h3>
+                        <p style="color:#64748b;">Run <code>database/upgrade_departments.sql</code> in phpMyAdmin, or add your first department.</p>
+                        <button type="button" class="btn btn-primary" onclick="openAddDeptModal()"><i class="fas fa-plus"></i> Add Department</button>
+                    </div>
+                    <% } else { %>
+                    <div class="table-wrapper">
+                        <table class="data-table employee-table-pro">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Name</th>
+                                <th>Description</th>
+                                <th>Employees</th>
+                                <th class="col-actions-header">Actions</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <% for (Department dept : departments) {
+                                String safeName = InputUtil.escapeHtml(dept.getName());
+                                String safeDesc = InputUtil.escapeHtml(dept.getDescription() != null ? dept.getDescription() : "");
+                            %>
+                            <tr>
+                                <td><span class="id-chip">#<%= String.format("%02d", dept.getId()) %></span></td>
+                                <td><span class="position-tag"><%= dept.getName() %></span></td>
+                                <td><%= safeDesc.isEmpty() ? "—" : safeDesc %></td>
+                                <td><span class="record-pill" style="font-size:0.85rem;"><%= dept.getEmployeeCount() %></span></td>
+                                <td class="col-actions">
+                                    <div class="action-stickers">
+                                        <button type="button" class="btn-sticker btn-sticker-edit" title="Edit"
+                                                data-id="<%= dept.getId() %>"
+                                                data-name="<%= safeName %>"
+                                                data-description="<%= safeDesc %>"
+                                                onclick="openEditDeptFromButton(this)">
+                                            <i class="fas fa-pen"></i>
+                                        </button>
+                                        <button type="button" class="btn-sticker btn-sticker-delete" title="Delete"
+                                                onclick="openDeleteDeptModal(<%= dept.getId() %>, '<%= safeName.replace("'", "&#39;") %>', <%= dept.getEmployeeCount() %>)">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <% } %>
+                            </tbody>
+                        </table>
+                    </div>
+                    <% } %>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+
+<div class="modal-overlay modal-pro" id="deptFormModal">
+    <div class="modal modal-pro-box">
+        <div class="modal-header modal-header-pro modal-header-update">
+            <div><h3 id="deptModalTitle"><i class="fas fa-building"></i> Add Department</h3><p id="deptModalSubtitle">Create a new department</p></div>
+            <button type="button" class="modal-close" onclick="closeDeptFormModal()">&times;</button>
+        </div>
+        <form id="deptForm" action="<%= request.getContextPath() %>/DepartmentServlet" method="post">
+            <input type="hidden" name="action" id="dept_action" value="add">
+            <input type="hidden" name="id" id="dept_id" value="">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Department Name <span class="required">*</span></label>
+                    <input type="text" name="name" id="dept_name" class="form-control" required maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea name="description" id="dept_description" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-pro">
+                <button type="button" class="btn btn-secondary" onclick="closeDeptFormModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay modal-pro delete-modal" id="deleteDeptModal">
+    <div class="modal modal-pro-box modal-delete-box">
+        <div class="modal-body modal-delete-body">
+            <div class="delete-icon-pro"><i class="fas fa-building-circle-xmark"></i></div>
+            <h3>Delete Department?</h3>
+            <p class="delete-msg">Remove <strong id="deleteDeptName"></strong>?</p>
+            <p id="deleteDeptWarn" style="color:#dc2626; display:none;">Cannot delete: employees are assigned to this department.</p>
+            <form id="deleteDeptForm" action="<%= request.getContextPath() %>/DepartmentServlet" method="post" class="delete-form-pro">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="id" id="deleteDeptId">
+                <button type="button" class="btn btn-secondary btn-lg-pro" onclick="closeDeleteDeptModal()">Cancel</button>
+                <button type="submit" id="deleteDeptSubmit" class="btn-pro btn-remove-pro btn-lg-pro">
+                    <span class="btn-pro-icon"><i class="fas fa-trash"></i></span><span class="btn-pro-text">Confirm Delete</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+<script>
+function openAddDeptModal() {
+    document.getElementById('dept_action').value = 'add';
+    document.getElementById('dept_id').value = '';
+    document.getElementById('dept_name').value = '';
+    document.getElementById('dept_description').value = '';
+    document.getElementById('deptModalTitle').innerHTML = '<i class="fas fa-building"></i> Add Department';
+    document.getElementById('deptModalSubtitle').textContent = 'Create a new department';
+    document.getElementById('deptFormModal').classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+function openEditDeptFromButton(btn) {
+    document.getElementById('dept_action').value = 'update';
+    document.getElementById('dept_id').value = btn.dataset.id;
+    document.getElementById('dept_name').value = btn.dataset.name || '';
+    document.getElementById('dept_description').value = btn.dataset.description || '';
+    document.getElementById('deptModalTitle').innerHTML = '<i class="fas fa-pen"></i> Update Department';
+    document.getElementById('deptModalSubtitle').textContent = 'Edit department details';
+    document.getElementById('deptFormModal').classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+function closeDeptFormModal() {
+    document.getElementById('deptFormModal').classList.remove('active');
+    document.body.style.overflow = '';
+}
+function openDeleteDeptModal(id, name, empCount) {
+    document.getElementById('deleteDeptId').value = id;
+    document.getElementById('deleteDeptName').textContent = name;
+    const warn = document.getElementById('deleteDeptWarn');
+    const submit = document.getElementById('deleteDeptSubmit');
+    if (empCount > 0) {
+        warn.style.display = 'block';
+        submit.disabled = true;
+        submit.style.opacity = '0.5';
+    } else {
+        warn.style.display = 'none';
+        submit.disabled = false;
+        submit.style.opacity = '1';
+    }
+    document.getElementById('deleteDeptModal').classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+function closeDeleteDeptModal() {
+    document.getElementById('deleteDeptModal').classList.remove('active');
+    document.body.style.overflow = '';
+}
+</script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/editEmployee.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.employee.dao.EmployeeDAO" %>
+<%@ page import="com.employee.model.Employee" %>
+<%
+    int id = 0;
+    try { id = Integer.parseInt(request.getParameter("id")); } catch (Exception ignored) {}
+    Employee emp = new EmployeeDAO().getEmployeeById(id);
+    if (emp == null) {
+        session.setAttribute("flashType", "error");
+        session.setAttribute("flashMessage", "Employee not found.");
+        response.sendRedirect(request.getContextPath() + "/employeeList.jsp");
+        return;
+    }
+    request.setAttribute("empForm", emp);
+    request.setAttribute("pageTitle", "Edit Employee");
+    request.setAttribute("breadcrumb", "Update #" + emp.getId());
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Edit Employee | EMS Pro</title>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+            <div class="card">
+                <div class="card-header"><h2><i class="fas fa-user-pen"></i> Edit #<%= emp.getId() %></h2></div>
+                <div class="card-body">
+                    <form id="editEmployeeForm" action="<%= request.getContextPath() %>/EmployeeServlet" method="post">
+                        <input type="hidden" name="action" value="update">
+                        <input type="hidden" name="id" value="<%= emp.getId() %>">
+                        <jsp:include page="includes/employeeFields.jsp"/>
+                        <div class="btn-group">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update</button>
+                            <a href="<%= request.getContextPath() %>/employeeList.jsp" class="btn btn-secondary">Back</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+<script src="<%= request.getContextPath() %>/js/validation.js"></script>
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/employeeList.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page import="com.employee.dao.EmployeeDAO" %>
+<%@ page import="com.employee.model.Employee" %>
+<%@ page import="java.util.List" %>
+<%@ page import="java.text.SimpleDateFormat" %>
+<%@ page import="com.employee.util.InputUtil" %>
+<%@ page import="com.employee.dao.DepartmentDAO" %>
+<%@ page import="com.employee.model.Department" %>
+<%
+    EmployeeDAO dao = new EmployeeDAO();
+    List<Department> departments = new DepartmentDAO().getAllDepartments();
+    int pageSize = 10;
+    int currentPage = 1;
+    try { currentPage = Integer.parseInt(request.getParameter("page")); } catch (Exception ignored) {}
+    if (currentPage < 1) currentPage = 1;
+
+    @SuppressWarnings("unchecked")
+    List<Employee> employees = (List<Employee>) request.getAttribute("employees");
+    Boolean isSearch = (Boolean) request.getAttribute("isSearch");
+    String searchKeyword = (String) request.getAttribute("searchKeyword");
+
+    int totalRecords;
+    int totalPages = 1;
+    if (employees == null) {
+        totalRecords = dao.countEmployees();
+        totalPages = Math.max(1, (int) Math.ceil((double) totalRecords / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+        employees = dao.getEmployeesPage(currentPage, pageSize);
+    } else {
+        totalRecords = employees.size();
+        isSearch = true;
+    }
+
+    request.setAttribute("pageTitle", "Employee List");
+    request.setAttribute("breadcrumb", searchKeyword != null ? "Search: " + searchKeyword : "Manage all employees");
+    SimpleDateFormat dateFmt = new SimpleDateFormat("dd MMM yyyy");
+    SimpleDateFormat inputDateFmt = new SimpleDateFormat("yyyy-MM-dd");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Employee List | EMS Pro</title>
+</head>
+<body>
+<div class="app-layout">
+    <jsp:include page="includes/sidebar.jsp"/>
+    <main class="main-content">
+        <jsp:include page="includes/header.jsp"/>
+        <div class="page-content">
+            <jsp:include page="includes/flash.jsp"/>
+
+            <div class="card employee-list-card">
+                <div class="card-header list-header-pro">
+                    <div class="list-header-left">
+                        <h2><i class="fas fa-users"></i> Employee Directory</h2>
+                        <p class="list-subtitle">Update and delete employees — all in one place</p>
+                    </div>
+                    <span class="record-pill"><i class="fas fa-database"></i> <%= totalRecords %> Total</span>
+                </div>
+                <div class="card-header list-toolbar">
+                    <form class="search-bar" action="<%= request.getContextPath() %>/EmployeeServlet" method="get">
+                        <input type="hidden" name="action" value="search">
+                        <input type="text" name="keyword" class="form-control" placeholder="Search ID, name, email, department, position..."
+                               value="<%= searchKeyword != null ? searchKeyword : "" %>">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
+                        <a href="<%= request.getContextPath() %>/employeeList.jsp" class="btn btn-secondary"><i class="fas fa-redo"></i> Reset</a>
+                        <button type="button" class="btn btn-outline" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
+                    </form>
+                </div>
+
+                <div class="card-body" style="padding:0;">
+                    <% if (employees.isEmpty()) { %>
+                    <div class="empty-state">
+                        <i class="fas fa-user-slash"></i>
+                        <h3>No employees found</h3>
+                        <p style="color:#64748b; margin:0.75rem 0;">Database may be empty. Run <code>database/fix_employees.sql</code> in phpMyAdmin, or add a new employee.</p>
+                        <a href="<%= request.getContextPath() %>/addEmployee.jsp" class="btn btn-primary"><i class="fas fa-plus"></i> Add Employee</a>
+                    </div>
+                    <% } else { %>
+                    <div class="table-wrapper employee-table-wrap">
+                        <table class="data-table employee-table-pro">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Employee</th>
+                                <th>Gender</th>
+                                <th>Department</th>
+                                <th>Position</th>
+                                <th>Salary</th>
+                                <th>Joined</th>
+                                <th class="col-actions-header"><span class="actions-head-label"><i class="fas fa-sliders"></i> Manage</span></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <% for (Employee emp : employees) {
+                                String joined = emp.getDateJoined() != null ? dateFmt.format(emp.getDateJoined()) : "-";
+                                String safeName = emp.getFullname().replace("'", "&#39;").replace("\"", "&quot;");
+                                String initials = emp.getFullname().trim().length() > 0 ? emp.getFullname().trim().substring(0, 1).toUpperCase() : "?";
+                                String gender = emp.getGender() != null ? emp.getGender() : "Male";
+                                if (!"Female".equalsIgnoreCase(gender)) gender = "Male";
+                                String genderClass = "Female".equalsIgnoreCase(gender) ? "female" : "male";
+                                String dateJoinedAttr = emp.getDateJoined() != null ? inputDateFmt.format(emp.getDateJoined()) : "";
+                                String safeAddr = InputUtil.escapeHtml(emp.getAddress());
+                                String safeEmail = InputUtil.escapeHtml(emp.getEmail());
+                                String safePhone = InputUtil.escapeHtml(emp.getPhone());
+                                String safePosition = InputUtil.escapeHtml(emp.getPosition());
+                                String deptName = emp.getDepartmentName() != null && !emp.getDepartmentName().isEmpty()
+                                        ? emp.getDepartmentName() : "—";
+                                String deptIdAttr = emp.getDepartmentId() != null ? String.valueOf(emp.getDepartmentId()) : "";
+                            %>
+                            <tr class="emp-row">
+                                <td><span class="id-chip">#<%= String.format("%03d", emp.getId()) %></span></td>
+                                <td>
+                                    <div class="emp-cell">
+                                        <div class="emp-avatar"><%= initials %></div>
+                                        <div>
+                                            <div class="emp-name"><%= emp.getFullname() %></div>
+                                            <div class="emp-meta"><%= emp.getPosition() %> &bull; <%= emp.getEmail() %></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td><span class="gender-tag gender-<%= genderClass %>"><%= gender %></span></td>
+                                <td><span class="position-tag"><%= deptName %></span></td>
+                                <td><span class="position-tag"><%= emp.getPosition() %></span></td>
+                                <td><span class="salary-pill">$<%= String.format("%,.2f", emp.getSalary()) %></span></td>
+                                <td><span class="date-tag"><i class="far fa-calendar"></i> <%= joined %></span></td>
+                                <td class="col-actions">
+                                    <div class="action-panel">
+                                        <div class="action-stickers">
+                                            <button type="button" class="btn-sticker btn-sticker-edit" title="Update"
+                                                    data-id="<%= emp.getId() %>"
+                                                    data-fullname="<%= InputUtil.escapeHtml(emp.getFullname()) %>"
+                                                    data-email="<%= safeEmail %>"
+                                                    data-phone="<%= safePhone %>"
+                                                    data-gender="<%= gender %>"
+                                                    data-department-id="<%= deptIdAttr %>"
+                                                    data-position="<%= safePosition %>"
+                                                    data-salary="<%= emp.getSalary() %>"
+                                                    data-address="<%= safeAddr %>"
+                                                    data-date-joined="<%= dateJoinedAttr %>"
+                                                    onclick="openEditFromButton(this)">
+                                                <i class="fas fa-pen"></i>
+                                            </button>
+                                            <button type="button" class="btn-sticker btn-sticker-delete" title="Delete"
+                                                    onclick="openDeleteModal(<%= emp.getId() %>, '<%= safeName %>')">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <% } %>
+                            </tbody>
+                        </table>
+                    </div>
+                    <% if (isSearch == null || !isSearch) { %>
+                    <div class="pagination-bar">
+                        <span>Page <%= currentPage %> of <%= totalPages %> (<%= totalRecords %> records)</span>
+                        <div class="pagination-btns">
+                            <% if (currentPage > 1) { %>
+                            <a href="?page=<%= currentPage - 1 %>" class="btn btn-secondary btn-sm"><i class="fas fa-chevron-left"></i> Prev</a>
+                            <% } %>
+                            <% for (int p = 1; p <= totalPages; p++) { %>
+                            <a href="?page=<%= p %>" class="btn btn-sm <%= p == currentPage ? "btn-primary" : "btn-outline" %>"><%= p %></a>
+                            <% } %>
+                            <% if (currentPage < totalPages) { %>
+                            <a href="?page=<%= currentPage + 1 %>" class="btn btn-secondary btn-sm">Next <i class="fas fa-chevron-right"></i></a>
+                            <% } %>
+                        </div>
+                    </div>
+                    <% } %>
+                    <% } %>
+                </div>
+            </div>
+        </div>
+        <jsp:include page="includes/footer.jsp"/>
+    </main>
+</div>
+
+<div class="modal-overlay modal-pro" id="editModal">
+    <div class="modal modal-pro-box">
+        <div class="modal-header modal-header-pro modal-header-update">
+            <div><h3><i class="fas fa-user-pen"></i> Update Employee</h3><p>Change fields then click Update to save</p></div>
+            <button type="button" class="modal-close" onclick="closeEditModal()">&times;</button>
+        </div>
+        <form id="editModalForm" action="<%= request.getContextPath() %>/EmployeeServlet" method="post">
+            <input type="hidden" name="action" value="update">
+            <input type="hidden" name="id" id="edit_id">
+            <div class="modal-body">
+                <div class="form-grid">
+                    <div class="form-group"><label>Full Name *</label><input type="text" name="fullname" id="edit_fullname" class="form-control" required></div>
+                    <div class="form-group"><label>Email *</label><input type="email" name="email" id="edit_email" class="form-control" required></div>
+                    <div class="form-group"><label>Phone *</label><input type="text" name="phone" id="edit_phone" class="form-control" required></div>
+                    <div class="form-group"><label>Gender *</label>
+                        <select name="gender" id="edit_gender" class="form-control" required>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Department</label>
+                        <select name="department_id" id="edit_department_id" class="form-control">
+                            <option value="">— None —</option>
+                            <% for (Department d : departments) { %>
+                            <option value="<%= d.getId() %>"><%= d.getName() %></option>
+                            <% } %>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Position *</label><input type="text" name="position" id="edit_position" class="form-control" required></div>
+                    <div class="form-group"><label>Salary *</label><input type="number" name="salary" id="edit_salary" class="form-control" step="0.01" required></div>
+                    <div class="form-group"><label>Date Joined *</label><input type="date" name="date_joined" id="edit_date_joined" class="form-control" required></div>
+                    <div class="form-group full-width"><label>Address *</label><textarea name="address" id="edit_address" class="form-control" rows="3" required></textarea></div>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-pro">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn-pro btn-edit-pro btn-modal-submit"><span class="btn-pro-icon"><i class="fas fa-save"></i></span><span class="btn-pro-text">Update</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay modal-pro delete-modal" id="deleteModal">
+    <div class="modal modal-pro-box modal-delete-box">
+        <div class="modal-body modal-delete-body">
+            <div class="delete-icon-pro"><i class="fas fa-user-xmark"></i></div>
+            <h3>Delete Employee?</h3>
+            <p class="delete-msg">Remove <strong id="deleteEmployeeName"></strong> permanently?</p>
+            <form id="deleteForm" action="<%= request.getContextPath() %>/EmployeeServlet" method="post" class="delete-form-pro">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="id" id="deleteEmployeeId">
+                <button type="button" class="btn btn-secondary btn-lg-pro" onclick="closeDeleteModal()">Cancel</button>
+                <button type="submit" class="btn-pro btn-remove-pro btn-lg-pro"><span class="btn-pro-icon"><i class="fas fa-trash"></i></span><span class="btn-pro-text">Confirm Delete</span></button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="<%= request.getContextPath() %>/js/validation.js"></script>
+<script src="<%= request.getContextPath() %>/js/app.js"></script>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/error.jsp =====
+<%@ page isErrorPage="true" contentType="text/html;charset=UTF-8" %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Error | EMS Pro</title>
+</head>
+<body class="login-page">
+<div class="login-card" style="text-align:center;">
+    <div class="login-logo">
+        <div class="icon" style="background:linear-gradient(135deg,#ef4444,#dc2626);"><i class="fas fa-exclamation-triangle"></i></div>
+        <h1>Something went wrong</h1>
+        <p style="color:#64748b; margin:1rem 0;">An unexpected error occurred. Please try again.</p>
+    </div>
+    <a href="<%= request.getContextPath() %>/index.jsp" class="btn btn-primary" style="width:100%;">Back to Login</a>
+</div>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/employeeFields.jsp =====
+<%@ page import="com.employee.model.Employee" %>
+<%@ page import="com.employee.dao.DepartmentDAO" %>
+<%@ page import="com.employee.model.Department" %>
+<%@ page import="java.util.List" %>
+<%
+    Employee empField = (Employee) request.getAttribute("empForm");
+    if (empField == null) empField = new Employee();
+    String genderVal = empField.getGender() != null && !"—".equals(empField.getGender()) ? empField.getGender() : "Male";
+    List<Department> deptList = new DepartmentDAO().getAllDepartments();
+    Integer selectedDeptId = empField.getDepartmentId();
+%>
+<div class="form-grid">
+    <div class="form-group">
+        <label>Full Name <span class="required">*</span></label>
+        <input type="text" name="fullname" class="form-control" value="<%= empField.getFullname() != null ? empField.getFullname() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group">
+        <label>Email <span class="required">*</span></label>
+        <input type="email" name="email" class="form-control" value="<%= empField.getEmail() != null ? empField.getEmail() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group">
+        <label>Phone <span class="required">*</span></label>
+        <input type="text" name="phone" class="form-control" value="<%= empField.getPhone() != null ? empField.getPhone() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group">
+        <label>Gender <span class="required">*</span></label>
+        <select name="gender" class="form-control" required>
+            <option value="Male" <%= "Male".equals(genderVal) ? "selected" : "" %>>Male</option>
+            <option value="Female" <%= "Female".equals(genderVal) ? "selected" : "" %>>Female</option>
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Department</label>
+        <select name="department_id" class="form-control">
+            <option value="">— None —</option>
+            <% for (Department d : deptList) { %>
+            <option value="<%= d.getId() %>" <%= selectedDeptId != null && selectedDeptId == d.getId() ? "selected" : "" %>><%= d.getName() %></option>
+            <% } %>
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Position <span class="required">*</span></label>
+        <input type="text" name="position" class="form-control" value="<%= empField.getPosition() != null ? empField.getPosition() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group">
+        <label>Salary ($) <span class="required">*</span></label>
+        <input type="number" name="salary" class="form-control" step="0.01" min="0"
+               value="<%= empField.getSalary() != null ? empField.getSalary() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group">
+        <label>Date Joined <span class="required">*</span></label>
+        <input type="date" name="date_joined" class="form-control"
+               value="<%= empField.getDateJoined() != null ? empField.getDateJoined() : "" %>" required>
+        <span class="error-text"></span>
+    </div>
+    <div class="form-group full-width">
+        <label>Address <span class="required">*</span></label>
+        <textarea name="address" class="form-control" rows="3" required><%= empField.getAddress() != null ? empField.getAddress() : "" %></textarea>
+        <span class="error-text"></span>
+    </div>
+</div>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/flash.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    String flashType = (String) session.getAttribute("flashType");
+    String flashMessage = (String) session.getAttribute("flashMessage");
+    if (flashMessage != null) {
+        session.removeAttribute("flashType");
+        session.removeAttribute("flashMessage");
+        String alertClass = "success".equals(flashType) ? "alert-success" : "alert-error";
+        String icon = "success".equals(flashType) ? "fa-check-circle" : "fa-exclamation-circle";
+%>
+<div class="alert <%= alertClass %> alert-flash" style="transition: opacity 0.4s, transform 0.4s;">
+    <i class="fas <%= icon %>"></i>
+    <span><%= flashMessage %></span>
+</div>
+<% } %>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/footer.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<footer class="app-footer">
+    <div class="footer-inner">
+        <span><i class="fas fa-graduation-cap"></i> Employee Management System v2.0</span>
+        <span>University Mini Project &bull; JSP &bull; Servlet &bull; MySQL</span>
+    </div>
+</footer>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/head.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="<%= request.getContextPath() %>/css/style.css?v=10">
+<link rel="stylesheet" href="<%= request.getContextPath() %>/css/premium.css?v=4">
+<script src="<%= request.getContextPath() %>/js/theme.js?v=3"></script>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/header.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    String pageTitle = (String) request.getAttribute("pageTitle");
+    String breadcrumb = (String) request.getAttribute("breadcrumb");
+    if (pageTitle == null) pageTitle = "Employee Management";
+    if (breadcrumb == null) breadcrumb = "Home";
+%>
+<header class="topbar">
+    <div style="display:flex; align-items:center; gap:1rem;">
+        <button type="button" class="mobile-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">
+            <i class="fas fa-bars"></i>
+        </button>
+        <div>
+            <h1><%= pageTitle %></h1>
+            <div class="breadcrumb"><%= breadcrumb %></div>
+        </div>
+    </div>
+    <div class="topbar-actions">
+        <a href="<%= request.getContextPath() %>/addEmployee.jsp" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Add Employee
+        </a>
+    </div>
+</header>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/includes/sidebar.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    String currentPage = request.getRequestURI();
+    String adminName = (String) session.getAttribute("adminName");
+    if (adminName == null) adminName = "Administrator";
+    String initial = adminName.length() > 0 ? adminName.substring(0, 1).toUpperCase() : "A";
+%>
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+        <div class="brand-icon"><i class="fas fa-users-cog"></i></div>
+        <div>
+            <h2>EMS Pro</h2>
+            <span>Employee Management</span>
+        </div>
+    </div>
+
+    <nav class="sidebar-nav">
+        <a href="<%= request.getContextPath() %>/employeeList.jsp"
+           class="nav-item <%= currentPage.contains("employeeList") ? "active" : "" %>">
+            <i class="fas fa-list"></i> All Employees
+        </a>
+        <a href="<%= request.getContextPath() %>/addEmployee.jsp"
+           class="nav-item <%= currentPage.contains("addEmployee") ? "active" : "" %>">
+            <i class="fas fa-user-plus"></i> Add Employee
+        </a>
+        <a href="<%= request.getContextPath() %>/departmentList.jsp"
+           class="nav-item <%= currentPage.contains("departmentList") ? "active" : "" %>">
+            <i class="fas fa-building"></i> Departments
+        </a>
+        <a href="<%= request.getContextPath() %>/dashboard.jsp"
+           class="nav-item <%= currentPage.contains("dashboard") ? "active" : "" %>">
+            <i class="fas fa-chart-pie"></i> Dashboard
+        </a>
+        <a href="<%= request.getContextPath() %>/changePassword.jsp"
+           class="nav-item <%= currentPage.contains("changePassword") ? "active" : "" %>">
+            <i class="fas fa-key"></i> Change Password
+        </a>
+    </nav>
+
+    <div class="sidebar-footer">
+        <button type="button" class="btn btn-theme-toggle" onclick="toggleTheme()" style="width:100%; margin-bottom:0.75rem;">
+            <i class="fas fa-moon" id="themeIcon"></i> <span id="themeLabel">Dark Mode</span>
+        </button>
+        <div class="user-info">
+            <div class="user-avatar"><%= initial %></div>
+            <div>
+                <div class="name"><%= adminName %></div>
+                <div class="role">System Admin</div>
+            </div>
+        </div>
+        <a href="<%= request.getContextPath() %>/LogoutServlet" class="btn btn-outline sidebar-logout">
+            <i class="fas fa-sign-out-alt"></i> Logout
+        </a>
+    </div>
+</aside>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/index.jsp =====
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%
+    if (session != null && session.getAttribute("adminUser") != null) {
+        response.sendRedirect(request.getContextPath() + "/employeeList.jsp");
+        return;
+    }
+    String error = (String) request.getAttribute("error");
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <jsp:include page="includes/head.jsp"/>
+    <title>Login | EMS Pro v2.0</title>
+</head>
+<body>
+<div class="login-page">
+    <div class="login-orbs" aria-hidden="true">
+        <span class="orb orb-1"></span>
+        <span class="orb orb-2"></span>
+        <span class="orb orb-3"></span>
+    </div>
+    <button type="button" class="btn-theme-toggle" onclick="toggleTheme()" aria-label="Toggle dark mode">
+        <i class="fas fa-moon" id="themeIcon"></i> <span id="themeLabel">Dark Mode</span>
+    </button>
+    <div class="login-card">
+        <div class="login-logo">
+            <div class="icon"><i class="fas fa-building"></i></div>
+            <h1>Employee Management</h1>
+            <p>Sign in to manage your workforce</p>
+        </div>
+
+        <% if (error != null) { %>
+        <div class="alert alert-error" style="margin-bottom:1.25rem;">
+            <i class="fas fa-exclamation-circle"></i>
+            <span><%= error %></span>
+        </div>
+        <% } %>
+
+        <form action="<%= request.getContextPath() %>/LoginServlet" method="post" id="loginForm">
+            <div class="form-group login-field">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control"
+                       placeholder="Enter username" required value="admin">
+            </div>
+            <div class="form-group login-field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control"
+                       placeholder="Enter password" required value="admin123">
+            </div>
+            <button type="submit" class="btn btn-primary login-submit">
+                <i class="fas fa-sign-in-alt"></i> Sign In
+            </button>
+        </form>
+
+        <p class="login-demo">
+            Demo: <strong>admin</strong> / <strong>admin123</strong>
+        </p>
+    </div>
+</div>
+</body>
+</html>
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/js/app.js =====
+/**
+ * UI interactions: sidebar, modals, delete confirmation
+ */
+
+function toggleSidebar() {
+    document.querySelector('.sidebar')?.classList.toggle('open');
+}
+
+function openEditModal(employee) {
+    const modal = document.getElementById('editModal');
+    if (!modal || !employee) return;
+
+    document.getElementById('edit_id').value = employee.id;
+    document.getElementById('edit_fullname').value = employee.fullname || '';
+    document.getElementById('edit_email').value = employee.email || '';
+    document.getElementById('edit_phone').value = employee.phone || '';
+    const genderEl = document.getElementById('edit_gender');
+    if (genderEl) genderEl.value = employee.gender || 'Male';
+    const deptEl = document.getElementById('edit_department_id');
+    if (deptEl) deptEl.value = employee.department_id || '';
+    document.getElementById('edit_position').value = employee.position || '';
+    document.getElementById('edit_salary').value = employee.salary || '';
+    document.getElementById('edit_address').value = employee.address || '';
+    const dateVal = employee.date_joined || '';
+    const dateInput = document.getElementById('edit_date_joined');
+    if (dateInput) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+            dateInput.value = dateVal;
+        } else if (dateVal) {
+            const parsed = new Date(dateVal);
+            if (!isNaN(parsed.getTime())) {
+                dateInput.value = parsed.toISOString().slice(0, 10);
+            } else {
+                dateInput.value = '';
+            }
+        } else {
+            dateInput.value = '';
+        }
+    }
+
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+
+function openEditFromButton(btn) {
+    openEditModal({
+        id: btn.dataset.id,
+        fullname: btn.dataset.fullname,
+        email: btn.dataset.email,
+        phone: btn.dataset.phone,
+        gender: btn.dataset.gender,
+        department_id: btn.dataset.departmentId,
+        position: btn.dataset.position,
+        salary: btn.dataset.salary,
+        address: btn.dataset.address,
+        date_joined: btn.dataset.dateJoined
+    });
+}
+
+function closeEditModal() {
+    const modal = document.getElementById('editModal');
+    if (modal) {
+        modal.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+}
+
+function openDeleteModal(id, name) {
+    const modal = document.getElementById('deleteModal');
+    if (!modal) return;
+
+    document.getElementById('deleteEmployeeId').value = id;
+    document.getElementById('deleteEmployeeName').textContent = name || 'this employee';
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeDeleteModal() {
+    const modal = document.getElementById('deleteModal');
+    if (modal) {
+        modal.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.addEventListener('click', function (e) {
+            if (e.target === overlay) {
+                overlay.classList.remove('active');
+                document.body.style.overflow = '';
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+            document.body.style.overflow = '';
+        }
+    });
+
+    const flash = document.querySelector('.alert-flash');
+    if (flash) {
+        setTimeout(() => {
+            flash.style.opacity = '0';
+            flash.style.transform = 'translateY(-10px)';
+            setTimeout(() => flash.remove(), 400);
+        }, 4500);
+    }
+});
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/js/theme.js =====
+/**
+ * Dark / Light theme toggle with localStorage persistence
+ */
+(function () {
+    const STORAGE_KEY = 'ems-theme';
+
+    function getChartTheme() {
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            text: dark ? '#94a3b8' : '#64748b',
+            grid: dark ? 'rgba(51, 65, 85, 0.85)' : 'rgba(226, 232, 240, 0.9)',
+            legend: dark ? '#e2e8f0' : '#334155'
+        };
+    }
+
+    window.getEmsChartTheme = getChartTheme;
+
+    window.emsChartRegistry = window.emsChartRegistry || [];
+
+    window.registerEmsChart = function (chart) {
+        if (chart) window.emsChartRegistry.push(chart);
+    };
+
+    window.refreshEmsCharts = function () {
+        const t = getChartTheme();
+        window.emsChartRegistry.forEach(function (chart) {
+            if (!chart || !chart.options) return;
+            if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                chart.options.plugins.legend.labels.color = t.legend;
+            }
+            if (chart.options.scales) {
+                Object.keys(chart.options.scales).forEach(function (axis) {
+                    const scale = chart.options.scales[axis];
+                    if (!scale) return;
+                    if (scale.ticks) scale.ticks.color = t.text;
+                    if (scale.grid) scale.grid.color = t.grid;
+                });
+            }
+            chart.update();
+        });
+    };
+
+    function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        document.body && document.body.setAttribute('data-theme', theme);
+        const icon = document.getElementById('themeIcon');
+        const label = document.getElementById('themeLabel');
+        if (icon) {
+            icon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+        }
+        if (label) {
+            label.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+        }
+        if (typeof window.refreshEmsCharts === 'function') {
+            window.refreshEmsCharts();
+        }
+    }
+
+    function getPreferred() {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === 'dark' || saved === 'light') return saved;
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    window.toggleTheme = function () {
+        const current = document.documentElement.getAttribute('data-theme') || 'light';
+        const next = current === 'dark' ? 'light' : 'dark';
+        localStorage.setItem(STORAGE_KEY, next);
+        applyTheme(next);
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        applyTheme(getPreferred());
+    });
+
+    applyTheme(getPreferred());
+})();
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/js/validation.js =====
+/**
+ * Client-side form validation for Employee Management System
+ */
+
+function validateEmployeeForm(formId) {
+    const form = document.getElementById(formId);
+    if (!form) return false;
+
+    let isValid = true;
+    clearErrors(form);
+
+    const fullname = form.querySelector('[name="fullname"]');
+    const email = form.querySelector('[name="email"]');
+    const phone = form.querySelector('[name="phone"]');
+    const position = form.querySelector('[name="position"]');
+    const salary = form.querySelector('[name="salary"]');
+    const address = form.querySelector('[name="address"]');
+    const dateJoined = form.querySelector('[name="date_joined"]');
+
+    if (!fullname || fullname.value.trim().length < 2) {
+        showError(fullname, 'Full name is required (minimum 2 characters).');
+        isValid = false;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || !emailPattern.test(email.value.trim())) {
+        showError(email, 'Please enter a valid email address.');
+        isValid = false;
+    }
+
+    const phonePattern = /^[+]?[\d\s\-()]{7,20}$/;
+    if (!phone || !phonePattern.test(phone.value.trim())) {
+        showError(phone, 'Please enter a valid phone number.');
+        isValid = false;
+    }
+
+    if (!position || position.value.trim().length < 2) {
+        showError(position, 'Position is required.');
+        isValid = false;
+    }
+
+    const salaryValue = salary ? parseFloat(salary.value) : NaN;
+    if (!salary || isNaN(salaryValue) || salaryValue <= 0) {
+        showError(salary, 'Salary must be a positive number.');
+        isValid = false;
+    }
+
+    if (!address || address.value.trim().length < 5) {
+        showError(address, 'Address is required (minimum 5 characters).');
+        isValid = false;
+    }
+
+    if (!dateJoined || !dateJoined.value) {
+        showError(dateJoined, 'Date joined is required.');
+        isValid = false;
+    }
+
+    return isValid;
+}
+
+function showError(input, message) {
+    if (!input) return;
+    input.classList.add('error');
+    const group = input.closest('.form-group');
+    if (!group) return;
+    let errorEl = group.querySelector('.error-text');
+    if (!errorEl) {
+        errorEl = document.createElement('span');
+        errorEl.className = 'error-text';
+        group.appendChild(errorEl);
+    }
+    errorEl.textContent = message;
+    errorEl.classList.add('show');
+}
+
+function clearErrors(form) {
+    form.querySelectorAll('.form-control.error').forEach(el => el.classList.remove('error'));
+    form.querySelectorAll('.error-text').forEach(el => {
+        el.classList.remove('show');
+        el.textContent = '';
+    });
+}
+
+function resetForm(formId) {
+    const form = document.getElementById(formId);
+    if (form) {
+        form.reset();
+        clearErrors(form);
+    }
+}
+
+function setupFormValidation(formId) {
+    const form = document.getElementById(formId);
+    if (!form) return;
+
+    form.addEventListener('submit', function (e) {
+        if (!validateEmployeeForm(formId)) {
+            e.preventDefault();
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    setupFormValidation('addEmployeeForm');
+    setupFormValidation('editEmployeeForm');
+    setupFormValidation('editModalForm');
+});
+
+===== END FILE =====
+
+===== FILE: src/main/webapp/WEB-INF/web.xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee
+         http://xmlns.jcp.org/xml/ns/javaee/web-app_4_0.xsd"
+         version="4.0">
+
+    <display-name>Employee Management System</display-name>
+
+    <welcome-file-list>
+        <welcome-file>index.jsp</welcome-file>
+    </welcome-file-list>
+
+    <session-config>
+        <session-timeout>30</session-timeout>
+    </session-config>
+
+    <error-page>
+        <error-code>404</error-code>
+        <location>/error.jsp</location>
+    </error-page>
+    <error-page>
+        <error-code>500</error-code>
+        <location>/error.jsp</location>
+    </error-page>
+    <error-page>
+        <exception-type>java.lang.Exception</exception-type>
+        <location>/error.jsp</location>
+    </error-page>
+</web-app>
+
+===== END FILE =====
+
+===== FILE: database/employee_db.sql =====
+-- Employee Management System - Database (simplified)
+CREATE DATABASE IF NOT EXISTS employee_db;
+USE employee_db;
+
+CREATE TABLE IF NOT EXISTS admin (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    fullname VARCHAR(100) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO departments (name, description) VALUES
+('IT', 'Software, infrastructure, and technical support'),
+('HR', 'Human resources and recruitment'),
+('Finance', 'Accounting, payroll, and budgeting'),
+('Operations', 'Day-to-day business operations')
+ON DUPLICATE KEY UPDATE name = name;
+
+CREATE TABLE IF NOT EXISTS employees (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fullname VARCHAR(100) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    phone VARCHAR(20) NOT NULL,
+    gender VARCHAR(10) NOT NULL DEFAULT 'Male',
+    department_id INT NULL,
+    position VARCHAR(100) NOT NULL,
+    salary DECIMAL(12, 2) NOT NULL,
+    address TEXT NOT NULL,
+    date_joined DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_emp_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL
+);
+
+INSERT INTO admin (username, password, fullname)
+VALUES ('admin', 'admin123', 'System Administrator')
+ON DUPLICATE KEY UPDATE username = username;
+
+INSERT INTO employees (fullname, email, phone, gender, department_id, position, salary, address, date_joined) VALUES
+('Ahmed Hassan', 'ahmed.hassan@company.com', '+252-61-1234567', 'Male', 1, 'Software Engineer', 2500.00, 'Mogadishu, Somalia', '2024-01-15'),
+('Fatima Ali', 'fatima.ali@company.com', '+252-61-2345678', 'Female', 2, 'HR Manager', 3200.00, 'Hargeisa, Somalia', '2023-06-20'),
+('Omar Yusuf', 'omar.yusuf@company.com', '+252-61-3456789', 'Male', 4, 'Project Manager', 3800.00, 'Bosaso, Somalia', '2022-11-10'),
+('Amina Mohamed', 'amina.mohamed@company.com', '+252-61-4567890', 'Female', 1, 'UI/UX Designer', 2200.00, 'Kismayo, Somalia', '2024-03-05'),
+('Hassan Ibrahim', 'hassan.ibrahim@company.com', '+252-61-5678901', 'Male', 3, 'Database Administrator', 2900.00, 'Garowe, Somalia', '2023-09-18')
+ON DUPLICATE KEY UPDATE email = email;
+
+===== END FILE =====
+
+===== FILE: database/fix_employees.sql =====
+-- Run this in phpMyAdmin if employee list is EMPTY
+USE employee_db;
+
+-- Add gender column if missing
+ALTER TABLE employees ADD COLUMN gender VARCHAR(10) NOT NULL DEFAULT 'Male' AFTER phone;
+
+-- Clear and add sample employees (run once)
+DELETE FROM employees;
+
+INSERT INTO employees (fullname, email, phone, gender, position, salary, address, date_joined) VALUES
+('Ahmed Hassan', 'ahmed.hassan@company.com', '+252-61-1234567', 'Male', 'Software Engineer', 2500.00, 'Mogadishu, Somalia', '2024-01-15'),
+('Fatima Ali', 'fatima.ali@company.com', '+252-61-2345678', 'Female', 'HR Manager', 3200.00, 'Hargeisa, Somalia', '2023-06-20'),
+('Omar Yusuf', 'omar.yusuf@company.com', '+252-61-3456789', 'Male', 'Project Manager', 3800.00, 'Bosaso, Somalia', '2022-11-10'),
+('Amina Mohamed', 'amina.mohamed@company.com', '+252-61-4567890', 'Female', 'UI/UX Designer', 2200.00, 'Kismayo, Somalia', '2024-03-05'),
+('Hassan Ibrahim', 'hassan.ibrahim@company.com', '+252-61-5678901', 'Male', 'Database Administrator', 2900.00, 'Garowe, Somalia', '2023-09-18');
+
+===== END FILE =====
+
+===== FILE: database/upgrade_departments.sql =====
+-- Run once in phpMyAdmin (or mysql CLI) to add departments support
+USE employee_db;
+
+CREATE TABLE IF NOT EXISTS departments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO departments (name, description) VALUES
+('IT', 'Software, infrastructure, and technical support'),
+('HR', 'Human resources and recruitment'),
+('Finance', 'Accounting, payroll, and budgeting'),
+('Operations', 'Day-to-day business operations')
+ON DUPLICATE KEY UPDATE name = name;
+
+ALTER TABLE employees
+    ADD COLUMN IF NOT EXISTS department_id INT NULL AFTER gender;
+
+-- MySQL 8.0.12+ supports IF NOT EXISTS on ADD COLUMN; if your server errors, run once without IF NOT EXISTS:
+-- ALTER TABLE employees ADD COLUMN department_id INT NULL AFTER gender;
+
+ALTER TABLE employees
+    ADD CONSTRAINT fk_emp_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL;
+
+UPDATE employees SET department_id = 1 WHERE id = 1 AND department_id IS NULL;
+UPDATE employees SET department_id = 2 WHERE id = 2 AND department_id IS NULL;
+UPDATE employees SET department_id = 4 WHERE id = 3 AND department_id IS NULL;
+UPDATE employees SET department_id = 1 WHERE id = 4 AND department_id IS NULL;
+UPDATE employees SET department_id = 3 WHERE id = 5 AND department_id IS NULL;
+
+===== END FILE =====
+
+===== FILE: database/upgrade_v2.sql =====
+-- Optional: add gender column if missing (run once in phpMyAdmin)
+USE employee_db;
+ALTER TABLE employees ADD COLUMN gender VARCHAR(10) NOT NULL DEFAULT 'Male' AFTER phone;
+
+===== END FILE =====
+

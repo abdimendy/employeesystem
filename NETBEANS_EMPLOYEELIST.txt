@@ -1,0 +1,74 @@
+================================================================================
+  employeeList.jsp + NetBeans + GlassFish (port 8080)
+================================================================================
+
+GOAL URL (after login):
+  http://localhost:8080/EmployeeManagementSystem/employeeList.jsp
+
+LOGIN URL:
+  http://localhost:8080/EmployeeManagementSystem/index.jsp
+  User: admin   Password: admin123
+
+--------------------------------------------------------------------------------
+STEP 1 — Path without spaces (required for NetBeans deploy)
+--------------------------------------------------------------------------------
+  Right-click: setup-netbeans-path.bat  -> Run as administrator
+
+  In NetBeans open ONLY:
+    C:\Projects\EmployeeManagementSystem
+  (NOT "New folder" path)
+
+--------------------------------------------------------------------------------
+STEP 2 — Servers
+--------------------------------------------------------------------------------
+  XAMPP:  MySQL = ON
+  XAMPP:  Tomcat = OFF   (GlassFish uses port 8080)
+  NetBeans: Services -> Servers -> GlassFish -> Start
+
+--------------------------------------------------------------------------------
+STEP 3 — Database
+--------------------------------------------------------------------------------
+  phpMyAdmin -> Import -> database/employee_db.sql
+  db.properties: root / empty password / employee_db
+
+--------------------------------------------------------------------------------
+STEP 4 — Build + Deploy
+--------------------------------------------------------------------------------
+  Option A (NetBeans):
+    1. Right-click project -> Clean and Build
+    2. Double-click: deploy-glassfish.cmd
+       (or GLASSFISH_FIX.bat = clean + build + deploy + browser)
+
+  Option B (one click):
+    GLASSFISH_FIX.bat
+
+  deploy-on-run is OFF (path/deploy fix). You MUST deploy after each build.
+
+--------------------------------------------------------------------------------
+STEP 5 — NetBeans Run settings
+--------------------------------------------------------------------------------
+  Right-click project -> Properties -> Run:
+    Server: GlassFish Server
+    [x] Display Browser on Run
+    Browser URL: /EmployeeManagementSystem/employeeList.jsp
+
+  Flow:
+    - First time: browser opens employeeList -> redirects to index.jsp (login)
+    - Login -> employeeList.jsp with MySQL data
+
+--------------------------------------------------------------------------------
+TROUBLESHOOTING
+--------------------------------------------------------------------------------
+  chrome-error / can't connect
+    -> GlassFish not started
+
+  HTTP 404 employeeList.jsp
+    -> Run deploy-glassfish.cmd after Build
+
+  Login fails / Communications link failure
+    -> Start XAMPP MySQL, import employee_db.sql
+
+  deploy, null, false (NetBeans)
+    -> Open project from C:\Projects\EmployeeManagementSystem
+
+================================================================================

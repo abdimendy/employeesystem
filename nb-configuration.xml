@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project-shared-configuration>
+    <config-data>
+        <data xmlns="http://www.netbeans.org/ns/maven-config-data/1">
+            <!-- NetBeans in-place deploy fails when project path has spaces; WAR goes via Maven autodeploy -->
+            <deploy-on-run>false</deploy-on-run>
+            <netbeans.deploy.clientUrlPart>/EmployeeManagementSystem/employeeList.jsp</netbeans.deploy.clientUrlPart>
+        </data>
+    </config-data>
+</project-shared-configuration>

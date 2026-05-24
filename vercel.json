@@ -1,0 +1,64 @@
+{
+  "buildCommand": "node scripts/prepare-vercel.js",
+  "outputDirectory": "vercel-dist",
+  "installCommand": "",
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/LoginServlet",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/LoginServlet"
+    },
+    {
+      "source": "/LogoutServlet",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/LogoutServlet"
+    },
+    {
+      "source": "/EmployeeServlet",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/EmployeeServlet"
+    },
+    {
+      "source": "/index.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/index.jsp"
+    },
+    {
+      "source": "/employeeList.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/employeeList.jsp"
+    },
+    {
+      "source": "/addEmployee.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/addEmployee.jsp"
+    },
+    {
+      "source": "/dashboard.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/dashboard.jsp"
+    },
+    {
+      "source": "/departmentList.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/departmentList.jsp"
+    },
+    {
+      "source": "/changePassword.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/changePassword.jsp"
+    },
+    {
+      "source": "/error.jsp",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/error.jsp"
+    },
+    {
+      "source": "/css/:path*",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/css/:path*"
+    },
+    {
+      "source": "/js/:path*",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/js/:path*"
+    },
+    {
+      "source": "/includes/:path*",
+      "destination": "https://ems-demo.onrender.com/EmployeeManagementSystem/includes/:path*"
+    }
+  ]
+}

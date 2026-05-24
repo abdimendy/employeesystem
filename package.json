@@ -1,0 +1,8 @@
+{
+  "name": "employee-management-system",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/prepare-vercel.js",
+    "vercel-build": "node scripts/prepare-vercel.js"
+  }
+}
