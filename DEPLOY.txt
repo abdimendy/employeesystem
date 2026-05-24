@@ -1,31 +1,23 @@
 ================================================================================
-  DEPLOY — 3 LINKS (copy-paste)
+  DEPLOYED — Employee Management System
 ================================================================================
 
-1) GITHUB (1 minute)
-   https://github.com/new
-   Name: EmployeeManagementSystem
-   -> Create repository
-   -> Double-click: GITHUB_PUSH.bat
-   -> Enter username: mrmhdwadani-coder
+GITHUB (code online):
+  https://github.com/abdimendy/employeesystem
 
-2) RENDER BACKEND (10 minutes)
-   https://dashboard.render.com/select-repo?type=blueprint
-   -> Connect GitHub repo above
-   -> Add env:
-        DB_URL=jdbc:mysql://YOUR_HOST:3306/employee_db?useSSL=true&allowPublicKeyRetrieval=true&serverTimezone=UTC
-        DB_USER=your_user
-        DB_PASSWORD=your_password
-   MySQL free: https://railway.app/new -> MySQL -> import database/employee_db.sql
-
-3) VERCEL FRONTEND (already live — update after Render)
-   https://vercel-dist-psi.vercel.app
-   After Render URL ready:
-   -> Double-click DEPLOY_VERCEL.bat
-   -> Pass Render URL when asked
-
-================================================================================
-  LIVE NOW (UI only, login needs step 2):
+FRONTEND (live):
   https://vercel-dist-psi.vercel.app
   Login: admin / admin123
+
+BACKEND (1 step left — Render):
+  1. Open: https://dashboard.render.com/select-repo?type=blueprint
+  2. Connect: abdimendy/employeesystem
+  3. MySQL: https://railway.app/new -> import database/employee_db.sql
+  4. Set DB_URL, DB_USER, DB_PASSWORD in Render
+  5. Run DEPLOY_VERCEL.bat with your Render URL
+
+LOCAL:
+  GLASSFISH_FIX.bat
+  http://localhost:8080/EmployeeManagementSystem/employeeList.jsp
+
 ================================================================================
