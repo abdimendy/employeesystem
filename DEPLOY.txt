@@ -1,0 +1,31 @@
+================================================================================
+  DEPLOY — 3 LINKS (copy-paste)
+================================================================================
+
+1) GITHUB (1 minute)
+   https://github.com/new
+   Name: EmployeeManagementSystem
+   -> Create repository
+   -> Double-click: GITHUB_PUSH.bat
+   -> Enter username: mrmhdwadani-coder
+
+2) RENDER BACKEND (10 minutes)
+   https://dashboard.render.com/select-repo?type=blueprint
+   -> Connect GitHub repo above
+   -> Add env:
+        DB_URL=jdbc:mysql://YOUR_HOST:3306/employee_db?useSSL=true&allowPublicKeyRetrieval=true&serverTimezone=UTC
+        DB_USER=your_user
+        DB_PASSWORD=your_password
+   MySQL free: https://railway.app/new -> MySQL -> import database/employee_db.sql
+
+3) VERCEL FRONTEND (already live — update after Render)
+   https://vercel-dist-psi.vercel.app
+   After Render URL ready:
+   -> Double-click DEPLOY_VERCEL.bat
+   -> Pass Render URL when asked
+
+================================================================================
+  LIVE NOW (UI only, login needs step 2):
+  https://vercel-dist-psi.vercel.app
+  Login: admin / admin123
+================================================================================
