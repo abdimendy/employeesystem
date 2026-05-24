@@ -1,8 +1,8 @@
-# Deploy backend on Render: https://render.com
-# Dashboard -> New -> Blueprint -> connect this repo
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Dashboard: New -> Blueprint -> connect GitHub repo
 services:
   - type: web
-    name: ems-backend
+    name: employee-management-system
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
@@ -15,6 +15,6 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: FRONTEND_URL
-        sync: false
+        value: https://vercel-dist-psi.vercel.app
       - key: FRONTEND_SUCCESS_URL
-        sync: false
+        value: https://vercel-dist-psi.vercel.app/
