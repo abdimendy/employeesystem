@@ -1,0 +1,27 @@
+================================================================================
+  ONLINE LINKS — Employee Management System
+================================================================================
+
+FRONTEND (LIVE on Vercel):
+  https://vercel-dist-psi.vercel.app
+
+  Login page opens automatically. After backend is live:
+  User: admin
+  Pass: admin123
+
+BACKEND (you must deploy once on Render — free):
+  https://render.com
+  -> New Web Service -> connect GitHub repo -> Docker
+  -> Set DB_URL, DB_USER, DB_PASSWORD (cloud MySQL)
+  -> FRONTEND_URL=https://vercel-dist-psi.vercel.app
+  -> FRONTEND_SUCCESS_URL=https://vercel-dist-psi.vercel.app/
+
+  After Render gives URL (example https://ems-xxx.onrender.com):
+  1. Vercel dashboard -> vercel-dist project -> Settings -> Environment Variables
+  2. BACKEND_URL = https://ems-xxx.onrender.com
+  3. Redeploy (or run DEPLOY_VERCEL.bat)
+
+LOCAL (NetBeans):
+  http://localhost:8080/EmployeeManagementSystem/employeeList.jsp
+
+================================================================================
